@@ -1,0 +1,2 @@
+[test]
+pathIgnorePatterns = ["**/packages/bone2d/tests/**", "**/packages/bone2d/e2e/**"]

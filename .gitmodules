@@ -1,0 +1,4 @@
+[submodule "vendor/spine-mcp"]
+	path = vendor/spine-mcp
+	url = https://github.com/rayz2099/spine-mcp.git
+	branch = main

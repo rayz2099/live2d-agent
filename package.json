@@ -1,0 +1,60 @@
+{
+  "name": "live2d-agent",
+  "version": "0.0.9",
+  "homepage": "https://live2d.linran.top",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run build && bun run src/main.ts",
+    "build": "bun run build:players && bun run build:web",
+    "build:players": "bun scripts/build-players.ts",
+    "build:web": "bun scripts/build-web.ts",
+    "check": "tsc --noEmit && tsc -p tsconfig.web.json && bun test",
+    "desktop:dev": "bun scripts/desktop-dev.ts",
+    "desktop:pack:env": "bun run scripts/pack-env.ts",
+    "desktop:pack:mac": "bun run scripts/pack-desktop.ts --mac",
+    "desktop:pack:win": "bun run scripts/pack-desktop.ts --win",
+    "desktop:pack:all": "bun run scripts/pack-desktop.ts --all"
+  },
+  "trustedDependencies": [
+    "electron"
+  ],
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@types/bun": "latest",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "electron": "35.7.5",
+    "electron-builder": "^26.0.12",
+    "happy-dom": "^21.0.4",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "^0.0.84",
+    "@earendil-works/pi-coding-agent": "1.4.0",
+    "@napi-rs/canvas": "1.1.0",
+    "@radix-ui/react-slot": "^1.5.0",
+    "@techstark/opencv-js": "^5.0.0-release.1",
+    "ag-psd": "34.1.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cubism-framework": "github:Live2D/CubismWebFramework#d4da0aa07e47d2c1e4f5fa7ea6047861ea5e5d0b",
+    "delaunator": "^5.1.0",
+    "immer": "^11.2.14",
+    "lucide-react": "^1.87.0",
+    "marked": "18.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "spine-core-42": "npm:@esotericsoftware/spine-core@4.2.120",
+    "spine-core-43": "npm:@esotericsoftware/spine-core@4.3.13",
+    "spine-player-42": "npm:@esotericsoftware/spine-player@4.2.120",
+    "spine-player-43": "npm:@esotericsoftware/spine-player@4.3.13",
+    "spine-webgl-42": "npm:@esotericsoftware/spine-webgl@4.2.120",
+    "spine-webgl-43": "npm:@esotericsoftware/spine-webgl@4.3.13",
+    "tailwind-merge": "^3.7.0"
+  }
+}

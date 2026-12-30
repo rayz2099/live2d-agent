@@ -1,0 +1,62 @@
+appId: top.linran.live2d
+productName: SekiLive
+copyright: Copyright © 2026 live2d-agent contributors
+electronVersion: "35.7.5"
+asar: true
+
+directories:
+  output: ../dist-desktop/release
+  buildResources: assets
+
+extraResources:
+  - from: ../tmp/desktop-stage/active/app-backend
+    to: app-backend
+    filter:
+      - "**/*"
+  - from: ../tmp/desktop-stage/active/app-backend/node_modules
+    to: app-backend/node_modules
+    filter:
+      - "**/*"
+
+files:
+  - "**/*.cjs"
+  - "renderer/**/*"
+  - "assets/**/*"
+  - "package.json"
+  - "!electron-builder.yml"
+
+mac:
+  category: public.app-category.graphics-design
+  icon: assets/icon.icns
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+    - target: zip
+      arch:
+        - arm64
+
+dmg:
+  artifactName: "SekiLive-${version}-mac-${arch}.${ext}"
+
+win:
+  icon: assets/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: "SekiLive-Setup-${version}-win-${arch}.${ext}"
+
+artifactName: "SekiLive-${version}-${os}-${arch}.${ext}"

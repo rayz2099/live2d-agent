@@ -1,0 +1,163 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "../features/inspector/styles.css";
+@import "../../packages/live2d-editor/src/styles/cubism-theme.css" layer(components);
+@import "../../packages/live2d-editor/src/styles/cubism-docks.css" layer(components);
+@import "../../packages/bone2d/src/styles/tokens.css" layer(components);
+@import "../../packages/bone2d/src/styles/app.css" layer(components);
+/* 官方 runtime 自己管理 DOM 和样式；刻意不导入 preflight。 */
+@import "tailwindcss/utilities.css" layer(utilities) source("../");
+
+@theme inline {
+  --color-background: var(--panel);
+  --color-sidebar: var(--sidebar-bg);
+  --color-surface: var(--bg);
+  --color-secondary: var(--panel-2);
+  --color-foreground: var(--text);
+  --color-muted: var(--text-2);
+  --color-subtle: var(--text-3);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-ink: var(--primary-ink);
+  --color-accent: var(--hover);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ring: var(--primary);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--accent);
+  --color-success-soft: var(--accent-soft);
+  --color-warning: var(--warn);
+  --color-warning-soft: var(--warn-soft);
+  --color-canvas: var(--canvas);
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+}
+
+@layer base {
+  :root {
+    --bg:#f8fafc; --panel:#fff; --sidebar-bg:#f6f7f9; --panel-2:#f1f5f9; --hover:#f1f5f9;
+    --border:#e2e8f0; --border-strong:#cbd5e1;
+    --text:#0f172a; --text-2:#475569; --text-3:#94a3b8;
+    --primary:#2563eb; --primary-fg:#fff; --primary-ink:#1e3a5f; --primary-soft:#eff6ff;
+    --accent:#059669; --accent-soft:#ecfdf5; --warn:#d97706; --warn-soft:#fffbeb;
+    --danger:#dc2626; --danger-soft:#fef2f2; --canvas:#e9edf2; --radius:6px;
+    /* 跨平台桌面标题栏令牌：默认清零，仅在 macOS (darwin) 启用 78px 交通灯留白与 40px 顶栏最小高度，严格隔离 Windows。 */
+    --desktop-mac-inset-left: 0px;
+    --desktop-mac-topbar-min-h: 0px;
+    /* Windows 补充 Segoe UI 与 Microsoft YaHei UI 回退，避免中文界面回落到宋体或模糊点阵字体。 */
+    --font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+    --mono:"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+  }
+  :root[data-desktop-platform="darwin"] {
+    --desktop-mac-inset-left: 78px;
+    --desktop-mac-topbar-min-h: 40px;
+  }
+  html, body { height:100%; margin:0; }
+  body { display:flex; flex-direction:column; overflow:hidden; font:12px/1.5 var(--font); color:var(--text); background:var(--bg); -webkit-font-smoothing:antialiased; }
+  #root { display:flex; flex-direction:column; min-height:0; flex:1; }
+  /* 统一精致细滚动条（6px 柔和圆角透明轨道），解决 Windows Chromium 默认粗大灰白滚动条破坏深浅主题观感的问题。 */
+  #root :where(*):not(:where(.asset-player, .asset-player *)) {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--border-strong) 78%, transparent) transparent;
+  }
+  #root :where(*):not(:where(.asset-player, .asset-player *))::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  #root :where(*):not(:where(.asset-player, .asset-player *))::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  #root :where(*):not(:where(.asset-player, .asset-player *))::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--border-strong) 82%, transparent);
+    border-radius: 999px;
+  }
+  #root :where(*):not(:where(.asset-player, .asset-player *))::-webkit-scrollbar-thumb:hover {
+    background: var(--text-3);
+  }
+  #root :where(*):not(:where(.asset-player, .asset-player *))::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  /* reset 限于 React 管理区，不改变第三方播放器内建按钮或官方样式。 */
+  #root :where(*):not(:where(.asset-player, .asset-player *)) { box-sizing:border-box; border-style:solid; border-width:0; }
+  #root :where(button,input,textarea,select):not(:where(.asset-player *)) { font:inherit; color:inherit; }
+  #root :where(button):not(:where(.asset-player *)) { cursor:pointer; }
+  #root :where(input,textarea,select,[tabindex]):not(:where(.asset-player *, .bone2d-root)):focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
+  .bone2d-root:focus, .bone2d-root:focus-visible { outline:none; }
+  [hidden] { display:none !important; }
+  .dashboard { color-scheme:light dark; }
+  @media (prefers-color-scheme:dark) {
+    .dashboard { --bg:#171b23; --panel:#202630; --sidebar-bg:#1a1f28; --panel-2:#2b3340; --hover:#2b3442; --border:#343e4d; --border-strong:#526075; --text:#eef2f7; --text-2:#b6c1d0; --text-3:#9cabbf; --primary:#377ce5; --primary-ink:#cfdefb; --primary-soft:#243859; --canvas:#151b25; --danger:#ffb2ab; --danger-soft:#4a292b; --warn:#f0bb69; --warn-soft:#42351f; --accent:#65d5ad; --accent-soft:#173c32; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    #root *, #root *::before, #root *::after { animation:none !important; transition:none !important; }
+  }
+}
+
+/* Markdown 由安全渲染器生成 HTML，不经过 JSX 类名组合。 */
+@layer components {
+  .md-body > :first-child { margin-top:0; }
+  .md-body > :last-child { margin-bottom:0; }
+  .md-body p, .md-body ul, .md-body ol, .md-body pre, .md-body table, .md-body blockquote { margin:0 0 8px; }
+  .md-body h1, .md-body h2, .md-body h3, .md-body h4 { margin:12px 0 6px; font-size:13px; font-weight:600; color:var(--primary-ink); }
+  .md-body h1 { font-size:15px; }
+  .md-body h2 { font-size:14px; }
+  .md-body ul, .md-body ol { padding-left:20px; }
+  .md-body li { margin:2px 0; }
+  .md-body li > p { margin:0; }
+  .md-body strong { font-weight:600; }
+  .md-body a { color:var(--primary); }
+  .md-body code { padding:1px 4px; border-radius:4px; background:var(--panel-2); font:12px var(--mono); color:var(--primary-ink); }
+  .md-body pre { padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg); overflow:auto; }
+  .md-body pre code { padding:0; background:none; color:var(--text); font-size:11.5px; line-height:1.55; }
+  .md-body blockquote { padding:2px 10px; border-left:3px solid var(--border-strong); color:var(--text-2); }
+  .md-body table { display:block; max-width:100%; overflow:auto; border-collapse:collapse; font-size:12px; }
+  .md-body th, .md-body td { padding:4px 8px; border:1px solid var(--border); text-align:left; vertical-align:top; }
+  .md-body th { background:var(--panel-2); font-weight:600; }
+  .md-body hr { border:0; border-top:1px solid var(--border); margin:10px 0; }
+  /* 棋盘与画布背景由组合图案表达，保留独立 CSS 比重复长类名更清晰。 */
+  .checker-image { background:repeating-conic-gradient(#f1f5f9 0% 25%,#fff 0% 50%) 0 0 / 16px 16px; }
+  #viewport[data-bg="checker"] #stage, #layer-preview-viewport[data-layer-bg="checker"] .layer-preview-stage { background:repeating-conic-gradient(#e2e8f0 0% 25%,#fff 0% 50%) 0 0 / 32px 32px; }
+  #viewport[data-bg="white"] #stage, #layer-preview-viewport[data-layer-bg="white"] .layer-preview-stage { background:#fff; }
+  #viewport[data-bg="gray"] #stage, #layer-preview-viewport[data-layer-bg="gray"] .layer-preview-stage { background:#94a3b8; }
+  #layer-preview-viewport[data-layer-bg="black"] .layer-preview-stage { background:#0f172a; }
+  /* runtime 宿主的标题由 React 资源标题代替，独立播放器仍显示自身标题。 */
+  .dashboard .asset-player-title { display:none; }
+  /* Live2D 交互式编辑器右侧 AI 悬浮抽屉直接继承全局 :root 主题令牌。 */
+  .l2d-ai-drawer {
+    background: var(--panel);
+    color: var(--text);
+  }
+  /* macOS 桌面端 hiddenInset 沉浸式标题栏：仅在 darwin 启用拖动与留白，Windows 严格禁用拖动区。 */
+  :root[data-desktop-platform="darwin"] .desktop-titlebar-drag {
+    -webkit-app-region: drag;
+  }
+  :root[data-desktop-platform="darwin"] .desktop-titlebar-drag button,
+  :root[data-desktop-platform="darwin"] .desktop-titlebar-drag a,
+  :root[data-desktop-platform="darwin"] .desktop-titlebar-drag input,
+  :root[data-desktop-platform="darwin"] .desktop-titlebar-drag select,
+  :root[data-desktop-platform="darwin"] .desktop-titlebar-drag textarea,
+  :root[data-desktop-platform="darwin"] .desktop-titlebar-drag [role="button"],
+  :root[data-desktop-platform="darwin"] .desktop-titlebar-drag [data-no-drag] {
+    -webkit-app-region: no-drag;
+  }
+  /* Live2D 编辑器顶栏由内部包渲染，通过宿主容器类名在 macOS 桌面模式下统一为 44px 并注入交通灯留白与窗口拖拽。 */
+  :root[data-desktop-platform="darwin"] .l2d-mac-desktop {
+    --l2d-topbar-h: 44px;
+  }
+  :root[data-desktop-platform="darwin"] .l2d-mac-desktop .l2d-topbar {
+    height: 44px;
+    padding-left: var(--desktop-mac-inset-left, 78px);
+    -webkit-app-region: drag;
+  }
+  :root[data-desktop-platform="darwin"] .l2d-mac-desktop .l2d-topbar button,
+  :root[data-desktop-platform="darwin"] .l2d-mac-desktop .l2d-topbar a,
+  :root[data-desktop-platform="darwin"] .l2d-mac-desktop .l2d-topbar input,
+  :root[data-desktop-platform="darwin"] .l2d-mac-desktop .l2d-topbar select,
+  :root[data-desktop-platform="darwin"] .l2d-mac-desktop .l2d-topbar textarea,
+  :root[data-desktop-platform="darwin"] .l2d-mac-desktop .l2d-topbar [role="button"],
+  :root[data-desktop-platform="darwin"] .l2d-mac-desktop .l2d-topbar [data-no-drag] {
+    -webkit-app-region: no-drag;
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "skeleton": {
+    "spine": "4.2.120",
+    "width": 32,
+    "height": 32
+  },
+  "bones": [
+    {
+      "name": "root"
+    },
+    {
+      "name": "joint",
+      "parent": "root",
+      "x": 8,
+      "y": 4,
+      "length": 16
+    }
+  ],
+  "slots": [
+    {
+      "name": "shape",
+      "bone": "joint",
+      "attachment": "triangle"
+    },
+    {
+      "name": "image",
+      "bone": "root",
+      "attachment": "region"
+    }
+  ],
+  "skins": [
+    {
+      "name": "default",
+      "attachments": {
+        "shape": {
+          "triangle": {
+            "type": "mesh",
+            "path": "triangle",
+            "uvs": [
+              0,
+              0,
+              1,
+              0,
+              0,
+              1
+            ],
+            "triangles": [
+              0,
+              1,
+              2
+            ],
+            "vertices": [
+              1,
+              1,
+              0,
+              0,
+              1,
+              1,
+              1,
+              16,
+              0,
+              1,
+              1,
+              1,
+              0,
+              16,
+              1
+            ],
+            "hull": 3,
+            "width": 16,
+            "height": 16
+          },
+          "linked": {
+            "type": "linkedmesh",
+            "path": "triangle",
+            "parent": "triangle",
+            "deform": true
+          }
+        },
+        "image": {
+          "region": {
+            "path": "triangle",
+            "width": 16,
+            "height": 16
+          }
+        }
+      }
+    }
+  ],
+  "animations": {
+    "bend": {
+      "attachments": {
+        "default": {
+          "shape": {
+            "triangle": { "deform": [
+              {
+                "vertices": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "time": 1,
+                "vertices": [
+                  4,
+                  0,
+                  4,
+                  0,
+                  4,
+                  0
+                ]
+              }
+            ] }
+          }
+        }
+      }
+    }
+  }
+}

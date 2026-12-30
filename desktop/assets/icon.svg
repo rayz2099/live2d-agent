@@ -1,0 +1,313 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- macOS App Icon Squircle 裁切（外留白 68px，888×888 / rx=200） -->
+    <clipPath id="squircle-clip">
+      <rect x="68" y="68" width="888" height="888" rx="200" ry="200" />
+    </clipPath>
+
+    <!-- 鸟身与头部精准裁切路径（保证黑冠、黑胸兜、银灰背部边缘零白缝） -->
+    <clipPath id="body-clip">
+      <path
+        d="M 272 372
+           C 272 292 332 246 402 252
+           C 462 258 504 306 504 374
+           C 504 396 516 414 544 434
+           C 600 474 636 522 624 584
+           C 608 656 526 704 430 698
+           C 332 692 276 626 286 534
+           C 292 486 300 462 288 432
+           C 278 410 272 392 272 372 Z"
+      />
+    </clipPath>
+
+    <!-- 外层柔和投影 -->
+    <filter id="app-shadow" x="-10%" y="-8%" width="120%" height="122%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#081229" flood-opacity="0.42" />
+    </filter>
+
+    <!-- 小鸟柔和立体投影 -->
+    <filter id="bird-shadow" x="-12%" y="-12%" width="128%" height="128%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#0A1736" flood-opacity="0.34" />
+    </filter>
+
+    <!-- 暮空蓝 → 深靛蓝柔和渐变底板 -->
+    <linearGradient id="bg-grad" x1="14%" y1="6%" x2="86%" y2="94%">
+      <stop offset="0%" stop-color="#3B82C4" />
+      <stop offset="46%" stop-color="#224C8E" />
+      <stop offset="100%" stop-color="#132554" />
+    </linearGradient>
+
+    <!-- 背部月白青蓝柔光晕（同时衬托纯白脸颊与乌黑羽色） -->
+    <radialGradient id="sky-halo" cx="46%" cy="44%" r="54%">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.46" />
+      <stop offset="48%" stop-color="#60A5FA" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 右下角深空靛蓝微渐变增强层次 -->
+    <radialGradient id="deep-corner" cx="84%" cy="86%" r="58%">
+      <stop offset="0%" stop-color="#0B1433" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#0B1433" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 玻璃内描边高光 -->
+    <linearGradient id="rim-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.46" />
+      <stop offset="45%" stop-color="#BAE6FD" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.28" />
+    </linearGradient>
+
+    <!-- 白鹡鸰纯白脸颊与腹部渐变 -->
+    <linearGradient id="white-plumage" x1="28%" y1="12%" x2="68%" y2="92%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="68%" stop-color="#F5F9FF" />
+      <stop offset="100%" stop-color="#D7E5F5" />
+    </linearGradient>
+
+    <!-- 白鹡鸰乌黑头顶、胸兜与主飞羽渐变 -->
+    <linearGradient id="black-plumage" x1="22%" y1="10%" x2="78%" y2="92%">
+      <stop offset="0%" stop-color="#2B374E" />
+      <stop offset="42%" stop-color="#192233" />
+      <stop offset="100%" stop-color="#0F1521" />
+    </linearGradient>
+
+    <!-- 白鹡鸰浅灰/银灰背部与翼覆羽渐变 -->
+    <linearGradient id="grey-mantle" x1="18%" y1="10%" x2="82%" y2="90%">
+      <stop offset="0%" stop-color="#D3DFEC" />
+      <stop offset="56%" stop-color="#AEC1D6" />
+      <stop offset="100%" stop-color="#879DB8" />
+    </linearGradient>
+
+    <!-- 飞羽深灰黑质感渐变 -->
+    <linearGradient id="wing-dark" x1="10%" y1="10%" x2="90%" y2="90%">
+      <stop offset="0%" stop-color="#2F3D56" />
+      <stop offset="55%" stop-color="#1A2436" />
+      <stop offset="100%" stop-color="#101724" />
+    </linearGradient>
+
+    <!-- 尖喙深灰渐变 -->
+    <linearGradient id="beak-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4A5B78" />
+      <stop offset="55%" stop-color="#263246" />
+      <stop offset="100%" stop-color="#141C2B" />
+    </linearGradient>
+
+    <!-- 灵动青蓝月白弧线渐变 -->
+    <linearGradient id="motion-arc" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.16" />
+      <stop offset="36%" stop-color="#E0F2FE" stop-opacity="0.86" />
+      <stop offset="72%" stop-color="#7DD3FC" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.18" />
+    </linearGradient>
+  </defs>
+
+  <!-- 1. macOS App Icon 圆角底板与柔和投影 -->
+  <g filter="url(#app-shadow)">
+    <rect x="68" y="68" width="888" height="888" rx="200" ry="200" fill="url(#bg-grad)" />
+  </g>
+
+  <!-- 2. 底板内部所有视觉元素 -->
+  <g clip-path="url(#squircle-clip)">
+    <rect x="68" y="68" width="888" height="888" fill="url(#sky-halo)" />
+    <rect x="68" y="68" width="888" height="888" fill="url(#deep-corner)" />
+
+    <!-- 克制的 1 条纤细青蓝/月白灵动弧线（呼应白鹡鸰轻盈跳跃与 2D 动画灵动感） -->
+    <path
+      d="M 214 736 C 354 794 568 784 726 672 C 786 629 826 572 848 514"
+      fill="none"
+      stroke="url(#motion-arc)"
+      stroke-width="11"
+      stroke-linecap="round"
+    />
+
+    <!-- 3. 卡通白鹡鸰（White Wagtail）主体 -->
+    <g filter="url(#bird-shadow)">
+      <!-- 3.1 纤细双足（轻盈栖立于灵动弧线上方） -->
+      <g stroke="#182234" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <!-- 远侧左足 -->
+        <path d="M 432 674 L 414 748" />
+        <path d="M 386 752 L 414 748 L 434 756" stroke-width="11" />
+        <!-- 近侧右足 -->
+        <path d="M 494 666 L 486 746" />
+        <path d="M 456 750 L 486 746 L 510 752" stroke-width="11" />
+      </g>
+
+      <!-- 3.2 标志性修长上翘黑白尾羽（白鹡鸰核心辨识特征） -->
+      <!-- 外侧纯白尾羽（略微展开在黑尾羽下侧，形成清晰黑白双层尾） -->
+      <path
+        d="M 596 604
+           L 826 376
+           C 840 362 846 344 834 334
+           C 822 324 804 332 786 348
+           L 578 552 Z"
+        fill="url(#white-plumage)"
+      />
+      <!-- 中央修长乌黑主尾羽（俏皮上翘） -->
+      <path
+        d="M 566 566
+           L 828 292
+           C 846 274 864 276 868 290
+           C 872 304 860 322 842 340
+           L 598 594 Z"
+        fill="url(#black-plumage)"
+      />
+      <!-- 尾羽高光细边 -->
+      <path
+        d="M 620 526 L 838 302"
+        fill="none"
+        stroke="#4B5D7C"
+        stroke-width="4.5"
+        stroke-linecap="round"
+        stroke-opacity="0.55"
+      />
+
+      <!-- 3.3 头部与身躯主羽色（通过 body-clip 精确裁切，色块边界零白缝） -->
+      <g clip-path="url(#body-clip)">
+        <!-- 纯白脸颊与饱满腹部底色 -->
+        <rect x="250" y="230" width="410" height="490" fill="url(#white-plumage)" />
+
+        <!-- 柔和浅灰/银灰背部（Mantle） -->
+        <path
+          d="M 476 394
+             C 516 402 574 432 628 486
+             C 650 510 652 546 632 578
+             C 580 570 512 528 460 470
+             C 450 442 458 410 476 394 Z"
+          fill="url(#grey-mantle)"
+        />
+
+        <!-- 乌黑头顶与后颈（保留标志性纯白额头与纯白脸颊） -->
+        <path
+          d="M 322 254
+             C 362 234 426 234 474 264
+             C 520 294 528 352 518 414
+             C 496 428 474 432 454 422
+             C 446 378 430 342 400 316
+             C 374 294 344 274 322 254 Z"
+          fill="url(#black-plumage)"
+        />
+        <!-- 头顶柔和光泽弧 -->
+        <path
+          d="M 366 268 C 404 260 444 274 470 306"
+          fill="none"
+          stroke="#4D6182"
+          stroke-width="6"
+          stroke-linecap="round"
+          stroke-opacity="0.45"
+        />
+
+        <!-- 白鹡鸰标志性黑色胸兜（黑围兜 / Black Bib） -->
+        <path
+          d="M 276 452
+             C 318 450 364 454 398 470
+             C 426 484 436 518 426 552
+             C 414 590 374 608 334 596
+             C 294 584 272 546 274 500 Z"
+          fill="url(#black-plumage)"
+        />
+        <!-- 黑胸兜柔和立体微光 -->
+        <path
+          d="M 318 486 C 344 484 374 494 390 514"
+          fill="none"
+          stroke="#465978"
+          stroke-width="5.5"
+          stroke-linecap="round"
+          stroke-opacity="0.38"
+        />
+      </g>
+
+      <!-- 3.4 黑白分明的折叠翅膀（银灰覆羽 + 纯白翼斑 + 乌黑飞羽白边） -->
+      <!-- 底层乌黑主飞羽 -->
+      <path
+        d="M 436 462
+           C 502 454 584 480 656 542
+           C 684 566 694 586 680 598
+           C 662 612 618 606 566 592
+           C 496 572 442 542 426 502
+           C 420 484 424 466 436 462 Z"
+        fill="url(#wing-dark)"
+      />
+      <!-- 飞羽标志性清晰纯白羽缘（2 道修长白边） -->
+      <path
+        d="M 498 540 C 556 558 614 576 668 584"
+        fill="none"
+        stroke="#FFFFFF"
+        stroke-width="11"
+        stroke-linecap="round"
+      />
+      <path
+        d="M 476 508 C 538 524 602 546 654 564"
+        fill="none"
+        stroke="#EBF4FF"
+        stroke-width="9"
+        stroke-linecap="round"
+      />
+      <!-- 上层银灰翼覆羽（带柔和纯白下缘翼斑） -->
+      <path
+        d="M 434 460
+           C 478 446 540 462 586 500
+           C 596 508 594 522 578 526
+           C 534 536 476 526 438 500
+           C 424 490 422 466 434 460 Z"
+        fill="url(#grey-mantle)"
+      />
+      <path
+        d="M 448 502 C 488 520 538 526 578 520"
+        fill="none"
+        stroke="#FFFFFF"
+        stroke-width="9.5"
+        stroke-linecap="round"
+      />
+
+      <!-- 3.5 小巧精致的深灰尖喙 -->
+      <path
+        d="M 278 362 L 204 384 L 278 406 C 284 392 284 374 278 362 Z"
+        fill="url(#beak-grad)"
+      />
+      <!-- 喙部上缘高光 -->
+      <path
+        d="M 272 370 L 222 383"
+        fill="none"
+        stroke="#7E95B8"
+        stroke-width="4"
+        stroke-linecap="round"
+        stroke-opacity="0.72"
+      />
+
+      <!-- 3.6 亮晶晶乌黑大眼与柔和腮红 -->
+      <ellipse cx="312" cy="416" rx="22" ry="11" fill="#FF8FB1" fill-opacity="0.34" />
+      <circle cx="338" cy="366" r="29" fill="#0F172A" />
+      <path
+        d="M 322 378 Q 338 392 354 378 Q 338 386 322 378 Z"
+        fill="#7DD3FC"
+        fill-opacity="0.65"
+      />
+      <circle cx="328" cy="355" r="10.5" fill="#FFFFFF" />
+      <circle cx="348" cy="376" r="4.5" fill="#FFFFFF" fill-opacity="0.92" />
+    </g>
+
+    <!-- 4. 2 个克制的微小星点（呼应 2D 动画灵动感） -->
+    <path
+      d="M 796 206
+         C 800 226 808 234 828 238
+         C 808 242 800 250 796 270
+         C 792 250 784 242 764 238
+         C 784 234 792 226 796 206 Z"
+      fill="#E0F2FE"
+    />
+    <circle cx="242" cy="252" r="10" fill="#BAE6FD" fill-opacity="0.88" />
+  </g>
+
+  <!-- 5. macOS Squircle 细腻玻璃内描边 -->
+  <rect
+    x="69.5"
+    y="69.5"
+    width="885"
+    height="885"
+    rx="198.5"
+    ry="198.5"
+    fill="none"
+    stroke="url(#rim-grad)"
+    stroke-width="3"
+  />
+</svg>

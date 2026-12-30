@@ -1,0 +1,6 @@
+texture.png
+size: 16,16
+filter: Nearest,Nearest
+pma: false
+triangle
+bounds: 0,0,16,16

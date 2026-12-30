@@ -1,0 +1,255 @@
+{
+  "schema_version": 1,
+  "path_base": "repository-root",
+  "rating_basis": "estimated authoring difficulty for the stated scope, not playback of existing rigs",
+  "recommended_first": "momose_starter",
+  "samples": [
+    {
+      "id": "momose_starter",
+      "name": "Momose 入门：仅呼吸",
+      "stars": 1,
+      "label": "★☆☆☆☆",
+      "scope": "仅正面轻微呼吸，一个 ParamBreath 参数",
+      "psd": "data/input/examples/momose_starter/input.psd",
+      "provenance": "data/input/examples/momose_starter/provenance.json",
+      "intent": "data/input/examples/momose_starter/intent.md",
+      "source_kind": "simplified-psd",
+      "pixel_layers": 6,
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "momose_tutorial01",
+      "name": "Momose 教程原画",
+      "stars": 3,
+      "label": "★★★☆☆",
+      "scope": "完整分层角色；仅单独验证眨眼或口型时按 2 星子任务推进",
+      "psd": "data/input/examples/momose_tutorial01/assets/input.psd",
+      "provenance": "data/input/examples/momose_tutorial01/assets/provenance.json",
+      "layers": "data/input/examples/momose_tutorial01/assets/layers.json",
+      "source_kind": "original-psd",
+      "pixel_layers": 57,
+      "nonempty_pixel_layers": 56,
+      "groups": 15,
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "epsilon_free",
+      "name": "Epsilon FREE",
+      "reference": {
+        "entry": "data/example/epsilon_ja/epsilon_free/runtime/Epsilon_free.model3.json",
+        "editable": "data/example/epsilon_ja/epsilon_free/Epsilon_free_t02.cmo3"
+      },
+      "stars": 3,
+      "label": "★★★☆☆",
+      "scope": "简单完整角色的成品结构参考",
+      "psd": null,
+      "source_kind": "atlas-only",
+      "blocked_reason": "工程未保留可可靠恢复的分层原画，不作为 PSD 从零制作输入",
+      "provenance": "data/examples/epsilon_ja/derived/epsilon_free_t02/provenance.json",
+      "reference_parameters": 30,
+      "reference_physics_groups": 2
+    },
+    {
+      "id": "epsilon_pro",
+      "name": "Epsilon PRO",
+      "reference": {
+        "entry": "data/example/epsilon_ja/epsilon_pro/runtime/Epsilon.model3.json",
+        "editable": "data/example/epsilon_ja/epsilon_pro/Epsilon_t02.cmo3"
+      },
+      "stars": 4,
+      "label": "★★★★☆",
+      "scope": "更细的头发、表情及左右联动成品参考",
+      "psd": null,
+      "source_kind": "atlas-only",
+      "blocked_reason": "工程未保留可可靠恢复的分层原画，不作为 PSD 从零制作输入",
+      "provenance": "data/examples/epsilon_ja/derived/epsilon_t02/provenance.json",
+      "reference_parameters": 37,
+      "reference_physics_groups": 2
+    },
+    {
+      "id": "hiyori_free",
+      "name": "Hiyori FREE",
+      "reference": {
+        "entry": "data/example/hiyori_zh-Hans/hiyori_free/runtime/hiyori_free_t08.model3.json",
+        "editable": "data/example/hiyori_zh-Hans/hiyori_free/hiyori_free_t08.cmo3"
+      },
+      "stars": 4,
+      "label": "★★★★☆",
+      "scope": "全身、肩部连接和多组次级运动",
+      "psd": "data/input/examples/hiyori_zh-Hans/derived/hiyori_free_t08/source-01/reconstructed.psd",
+      "provenance": "data/input/examples/hiyori_zh-Hans/derived/hiyori_free_t08/source-01/provenance.json",
+      "source_kind": "reconstructed-layered-psd",
+      "pixel_layers": 83,
+      "groups": 15,
+      "reference_parameters": 29,
+      "reference_physics_groups": 7,
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "tsumiki",
+      "name": "Tsumiki",
+      "reference": {
+        "entry": "data/example/tsumiki_ja/runtime/tsumiki.model3.json",
+        "editable": "data/example/tsumiki_ja/tsumiki_t01.cmo3"
+      },
+      "stars": 4,
+      "label": "★★★★☆",
+      "scope": "眼部裁切、表情、手指与腿部动作及多个物理输出",
+      "psd": "data/input/examples/tsumiki_ja/derived/tsumiki_t01/source-01/reconstructed.psd",
+      "provenance": "data/input/examples/tsumiki_ja/derived/tsumiki_t01/source-01/provenance.json",
+      "source_kind": "reconstructed-layered-psd",
+      "pixel_layers": 86,
+      "groups": 0,
+      "reference_parameters": 46,
+      "reference_physics_groups": 7,
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "hiyori_pro",
+      "name": "Hiyori PRO",
+      "reference": {
+        "entry": "data/example/hiyori_zh-Hans/hiyori_pro/runtime/hiyori_pro_t11.model3.json",
+        "editable": "data/example/hiyori_zh-Hans/hiyori_pro/hiyori_pro_t11.cmo3"
+      },
+      "stars": 5,
+      "label": "★★★★★",
+      "scope": "多段辫子、复杂手部及全身多物理链协作",
+      "psd": "data/input/examples/hiyori_zh-Hans/derived/hiyori_pro_t11/source-02/reconstructed.psd",
+      "provenance": "data/input/examples/hiyori_zh-Hans/derived/hiyori_pro_t11/source-02/provenance.json",
+      "source_kind": "reconstructed-layered-psd",
+      "pixel_layers": 106,
+      "groups": 17,
+      "reference_parameters": 70,
+      "reference_physics_groups": 11,
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "spine_owl",
+      "name": "Owl 猫头鹰",
+      "engine": "spine",
+      "stars": 2,
+      "label": "★★☆☆☆",
+      "scope": "猫头鹰眨眼、转头与羽毛呼吸入门建模（1:1 原图初始姿态分层 PSD + 官方 4.3 参考）",
+      "psd": "data/input/examples/spine_owl/input.psd",
+      "provenance": "data/input/examples/spine_owl/provenance.json",
+      "reference": {
+        "entry": "data/example/spine/owl_43/export/owl-pro.json",
+        "editable": "data/example/spine/owl_43/owl-pro.spine"
+      },
+      "source_kind": "reconstructed-spine-psd",
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "spine_spineboy_ess",
+      "name": "Spineboy 标准动作",
+      "engine": "spine",
+      "stars": 3,
+      "label": "★★★☆☆",
+      "scope": "侧向全身角色骨骼、走跑跳与射击动作建模（干净初始姿态 PSD，含替换表情/手部隐藏层）",
+      "psd": "data/input/examples/spine_spineboy/input.psd",
+      "provenance": "data/input/examples/spine_spineboy/provenance.json",
+      "reference": {
+        "entry": "data/example/spine/spineboy_43/export/spineboy-ess.json",
+        "editable": "data/example/spine/spineboy_43/spineboy-ess.spine"
+      },
+      "source_kind": "reconstructed-spine-psd",
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "spine_spineboy_pro",
+      "name": "Spineboy PRO 进阶参考",
+      "engine": "spine",
+      "stars": 4,
+      "label": "★★★★☆",
+      "scope": "双脚 IK、变形网格与传送门特效动作参考（不单独作为 PSD 起步）",
+      "psd": null,
+      "source_kind": "spine-pro-reference",
+      "blocked_reason": "含传送门遮挡与非 normal 叠加特效层，请从 Spineboy 标准动作 PSD 起步",
+      "provenance": "data/input/examples/spine_spineboy/provenance.json",
+      "reference": {
+        "entry": "data/example/spine/spineboy_43/export/spineboy-pro.json",
+        "editable": "data/example/spine/spineboy_43/spineboy-pro.spine"
+      }
+    },
+    {
+      "id": "spine_windmill",
+      "name": "Windmill 风车场景",
+      "engine": "spine",
+      "stars": 3,
+      "label": "★★★☆☆",
+      "scope": "风车扇叶旋转、多层枝叶摇曳与场景层次联动（含预置染色烘焙图层）",
+      "psd": "data/input/examples/spine_windmill/input.psd",
+      "provenance": "data/input/examples/spine_windmill/provenance.json",
+      "reference": {
+        "entry": "data/example/spine/windmill_43/export/windmill-ess.json",
+        "editable": "data/example/spine/windmill_43/windmill-ess.spine"
+      },
+      "source_kind": "reconstructed-spine-psd",
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "spine_dragon",
+      "name": "Dragon 飞龙",
+      "engine": "spine",
+      "stars": 4,
+      "label": "★★★★☆",
+      "scope": "多翼节、长尾链与四足飞龙动作建模（仅供本地学习预览，不得再分发或用于衍生创作）",
+      "psd": "data/input/examples/spine_dragon/input.psd",
+      "provenance": "data/input/examples/spine_dragon/provenance.json",
+      "reference": {
+        "entry": "data/example/spine/dragon_43/export/dragon-ess.json",
+        "editable": "data/example/spine/dragon_43/dragon-ess.spine"
+      },
+      "source_kind": "reconstructed-spine-psd",
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "spine_raptor",
+      "name": "Raptor 迅猛龙骑手",
+      "engine": "spine",
+      "stars": 4,
+      "label": "★★★★☆",
+      "scope": "迅猛龙骑手奔走、拔枪与吼叫多部件绑定（含加权网格与枪械切换）",
+      "psd": "data/input/examples/spine_raptor/input.psd",
+      "provenance": "data/input/examples/spine_raptor/provenance.json",
+      "reference": {
+        "entry": "data/example/spine/raptor_43/export/raptor-pro.json",
+        "editable": "data/example/spine/raptor_43/raptor-pro.spine"
+      },
+      "source_kind": "reconstructed-spine-psd",
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "spine_chibi_stickers",
+      "name": "Chibi Stickers 二头身表情角色",
+      "engine": "spine",
+      "stars": 3,
+      "label": "★★★☆☆",
+      "scope": "Q 版二头身角色小跑、待机与表情贴纸动作（多皮肤聚合，默认以 erikari + common 建 PSD）",
+      "psd": "data/input/examples/spine_chibi_stickers/input.psd",
+      "provenance": "data/input/examples/spine_chibi_stickers/provenance.json",
+      "reference": {
+        "entry": "data/example/spine/chibi_stickers_43/export/chibi-stickers.json",
+        "editable": "data/example/spine/chibi_stickers_43/chibi-stickers-pro.spine"
+      },
+      "source_kind": "reconstructed-spine-psd",
+      "modeling_status": "not-started"
+    },
+    {
+      "id": "spine_mix_and_match",
+      "name": "Mix and Match 换装少女",
+      "engine": "spine",
+      "stars": 4,
+      "label": "★★★★☆",
+      "scope": "换装少女全身舞蹈、走路与多部位饰品组合（多皮肤聚合，默认以 full-skins/girl + base-head 建 PSD）",
+      "psd": "data/input/examples/spine_mix_and_match/input.psd",
+      "provenance": "data/input/examples/spine_mix_and_match/provenance.json",
+      "reference": {
+        "entry": "data/example/spine/mix_and_match_43/export/mix-and-match-pro.json",
+        "editable": "data/example/spine/mix_and_match_43/mix-and-match-pro.spine"
+      },
+      "source_kind": "reconstructed-spine-psd",
+      "modeling_status": "not-started"
+    }
+  ]
+}

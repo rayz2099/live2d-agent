@@ -1,0 +1,22 @@
+[Unit]
+Description=Unified Async Decompose MCP Service (Ming-Image)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={{ deploy_dir }}
+Environment=PYTHONUNBUFFERED=1
+Environment=DECOMPOSE_ENGINES={{ decompose_engines }}
+Environment=DECOMPOSE_DEFAULT_ENGINE={{ decompose_default_engine }}
+Environment=MING_MODE=low_vram
+Environment=MING_RUN_SCRIPT={{ ming_run_script }}
+Environment=MING_MODEL_DIR={{ ming_model_dir }}
+Environment=DECOMPOSE_WORK_DIR={{ deploy_dir }}/work
+ExecStart={{ gateway_python }} -m uvicorn server:app --host 0.0.0.0 --port {{ mcp_port }} --app-dir {{ deploy_dir }}
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:{{ deploy_dir }}/logs/decompose-mcp.log
+StandardError=append:{{ deploy_dir }}/logs/decompose-mcp-error.log
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,593 @@
+:root {
+  color-scheme: light dark;
+  /* 默认采用与主窗口原生底色一致的浅色配色，避免冷启动瞬间出现明暗闪屏。 */
+  --bg: #f6f7f9;
+  --bg-glow: #ebf1fa;
+  --splash-halo: rgba(55, 124, 229, 0.14);
+  --panel: #ffffff;
+  --panel-border: #e2e8f0;
+  --surface-subtle: #f8fafc;
+  --input-bg: #ffffff;
+  --input-border: #cbd5e1;
+  --text: #0f172a;
+  --muted: #64748b;
+  --accent: #377ce5;
+  --accent-hover: #2b6cd1;
+  --card-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --logo-shadow: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.12));
+  --splash-logo-shadow: drop-shadow(0 8px 20px rgba(15, 23, 42, 0.12));
+  --badge-text: #2563eb;
+  --badge-bg: rgba(55, 124, 229, 0.1);
+  --badge-border: rgba(55, 124, 229, 0.24);
+  --ok: #059669;
+  --ok-bg: rgba(16, 185, 129, 0.12);
+  --warn: #d97706;
+  --warn-bg: rgba(245, 158, 11, 0.14);
+  --err: #dc2626;
+  --err-bg: rgba(239, 68, 68, 0.08);
+  --err-border: rgba(239, 68, 68, 0.28);
+  --btn-secondary-bg: #ffffff;
+  --btn-secondary-hover: #f1f5f9;
+  --btn-secondary-border: #dbe3ee;
+  --progress-track: #e2e8f0;
+  --scrollbar-thumb: rgba(100, 116, 139, 0.28);
+  --scrollbar-thumb-hover: rgba(100, 116, 139, 0.48);
+}
+
+/* 跟随 macOS / Windows 系统深色模式自动切换暗色主题。 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151b25;
+    --bg-glow: #1a2234;
+    --splash-halo: rgba(91, 140, 255, 0.2);
+    --panel: #202630;
+    --panel-border: #343e4d;
+    --surface-subtle: rgba(255, 255, 255, 0.03);
+    --input-bg: #0d1017;
+    --input-border: #343e4d;
+    --text: #eef2f7;
+    --muted: #9aa7b8;
+    --accent: #377ce5;
+    --accent-hover: #4c8df0;
+    --card-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    --logo-shadow: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.35));
+    --splash-logo-shadow: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.42));
+    --badge-text: #b7ccff;
+    --badge-bg: rgba(91, 140, 255, 0.14);
+    --badge-border: rgba(91, 140, 255, 0.3);
+    --ok: #65d5ad;
+    --ok-bg: rgba(52, 211, 153, 0.12);
+    --warn: #f0bb69;
+    --warn-bg: rgba(245, 158, 11, 0.12);
+    --err: #fecaca;
+    --err-bg: rgba(248, 113, 113, 0.09);
+    --err-border: rgba(248, 113, 113, 0.42);
+    --btn-secondary-bg: rgba(255, 255, 255, 0.06);
+    --btn-secondary-hover: rgba(255, 255, 255, 0.12);
+    --btn-secondary-border: rgba(255, 255, 255, 0.12);
+    --progress-track: rgba(255, 255, 255, 0.08);
+    --scrollbar-thumb: rgba(182, 193, 208, 0.28);
+    --scrollbar-thumb-hover: rgba(182, 193, 208, 0.48);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* 防止 flex 容器的显式 display 覆盖 HTML 原生 hidden 属性，确保未激活视图零闪烁。 */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: radial-gradient(circle at 50% 35%, var(--bg-glow) 0%, var(--bg) 62%);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Windows Chromium 默认滚动条偏粗且呈灰白块，引导页统一收敛为 6px 柔和圆角细滚动条。 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+.titlebar-drag {
+  display: none;
+}
+
+/* 仅 macOS hiddenInset 启用顶部 44px 无边框窗口拖拽带与安全顶距，Windows 使用系统原生标题栏与菜单栏。 */
+html[data-desktop-platform="darwin"] .titlebar-drag {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  -webkit-app-region: drag;
+  pointer-events: none;
+}
+
+.shell {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+}
+
+html[data-desktop-platform="darwin"] .shell {
+  padding-top: 52px;
+}
+
+/* ================= 极简 Loading 启动视图（Splash View） ================= */
+
+.splash {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding-bottom: 4vh;
+}
+
+.splash-logo-wrap {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 柔和环境光晕，配合 Logo 呼吸微动效提供细腻的运行反馈而非突兀的进度条。 */
+.splash-logo-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--splash-halo) 0%, transparent 70%);
+  animation: splash-halo 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.splash-logo {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  display: block;
+  object-fit: contain;
+  border-radius: 18px;
+  filter: var(--splash-logo-shadow);
+  animation: splash-breathe 2.6s ease-in-out infinite;
+}
+
+/* 报错时停止呼吸动画，让界面视觉稳定下来以聚焦错误信息。 */
+.splash.is-error .splash-logo,
+.splash.is-error .splash-logo-wrap::before {
+  animation: none;
+}
+
+.splash.is-error .splash-logo-wrap::before {
+  opacity: 0.35;
+}
+
+.splash-brand {
+  margin-top: 18px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.splash-status {
+  margin-top: 10px;
+  min-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+.splash.is-error .splash-status {
+  color: var(--err);
+  font-weight: 500;
+}
+
+.splash-error {
+  margin-top: 20px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  animation: view-enter 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.splash-error-detail {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--err-bg);
+  border: 1px solid var(--err-border);
+  color: var(--err);
+  font-size: 12.5px;
+  line-height: 1.55;
+  text-align: left;
+  word-break: break-word;
+  user-select: text;
+}
+
+.splash-error-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+/* ================= 完整环境安装引导卡片（Setup View） ================= */
+
+.card {
+  width: 100%;
+  max-width: 560px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
+  padding: 26px 28px;
+  box-shadow: var(--card-shadow);
+  user-select: text;
+}
+
+.setup-card {
+  animation: view-enter 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* icon.png 自带透明留白与圆角矩形轮廓，用 drop-shadow 贴合轮廓投影，避免白底卡片上出现矩形边框重影。 */
+.logo-icon {
+  width: 46px;
+  height: 46px;
+  display: block;
+  flex: 0 0 auto;
+  object-fit: contain;
+  border-radius: 12px;
+  filter: var(--logo-shadow);
+}
+
+h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.badge {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--badge-text);
+  background: var(--badge-bg);
+  border: 1px solid var(--badge-border);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.status-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--panel-border);
+  font-size: 13px;
+  color: var(--text);
+  margin-bottom: 16px;
+}
+
+.status-banner.error {
+  border-color: var(--err-border);
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(55, 124, 229, 0.25);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+  flex: 0 0 auto;
+}
+
+.spinner-subtle {
+  width: 13px;
+  height: 13px;
+  border-width: 1.75px;
+  border-color: rgba(100, 116, 139, 0.22);
+  border-top-color: var(--accent);
+}
+
+.spinner.hidden {
+  display: none;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes splash-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.96;
+  }
+  50% {
+    transform: scale(1.035);
+    opacity: 1;
+  }
+}
+
+@keyframes splash-halo {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo,
+  .splash-logo-wrap::before,
+  .splash-error,
+  .setup-card {
+    animation: none;
+  }
+}
+
+.checklist {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.check-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--panel-border);
+  font-size: 13px;
+}
+
+.check-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.check-name {
+  font-weight: 500;
+}
+
+.check-detail {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 360px;
+}
+
+.pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+
+.pill.ok {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.pill.missing {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.installer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.field label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.field input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(55, 124, 229, 0.15);
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+}
+
+.btn {
+  flex: 1;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-compact {
+  flex: 0 1 auto;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  border-radius: 9px;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn.secondary {
+  background: var(--btn-secondary-bg);
+  border-color: var(--btn-secondary-border);
+  color: var(--text);
+}
+
+.btn.secondary:hover:not(:disabled) {
+  background: var(--btn-secondary-hover);
+}
+
+.progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--progress-track);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #377ce5, #10b981);
+  transition: width 0.2s ease;
+}
+
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.link-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.link-btn:hover {
+  color: var(--text);
+}

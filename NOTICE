@@ -1,0 +1,47 @@
+live2d-agent
+Copyright (C) 2026 live2d-agent contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, version 3 of the License (AGPL-3.0-only).
+
+See LICENSE for the full license text. Modifying this software and running
+it as a network service requires making the complete Corresponding Source
+available to all users under AGPL-3.0-only.
+
+==============================================================================
+Third-Party Software Notices
+==============================================================================
+
+1. Bone 2D (packages/bone2d/)
+   Copyright (c) 2026 Bone 2D contributors
+   Upstream: https://github.com/iamgatz/Bone-2D
+   License: MIT License (see packages/bone2d/LICENSE)
+
+2. Live2D Cubism Web Framework & Cubism Core (optional runtime)
+   Live2D Cubism Web Framework and proprietary Cubism Core are governed by
+   Live2D Inc.'s official license agreements. Users install Cubism Core
+   independently into web/vendor/ (excluded from version control).
+
+3. Esoteric Software Spine Runtimes (optional compatibility dependency)
+   Official @esotericsoftware/spine-* runtime packages are governed by the
+   Spine Runtimes License Agreement.
+
+==============================================================================
+AI / Text & Data Mining (TDM) Opt-Out & Anthropic / Claude Access Restriction
+==============================================================================
+
+Pursuant to Article 4(3) of EU Directive 2019/790 (DSM Directive) and
+applicable copyright law, the copyright holders expressly reserve all rights
+regarding text and data mining (TDM), web scraping, automated indexing, and
+artificial intelligence model training.
+
+Specifically, Anthropic, PBC and all Claude products, crawlers, and agents —
+including but not limited to ClaudeBot, Claude-Web, Claude-User,
+Claude-SearchBot, anthropic-ai, and Claude Code — are NOT authorized to
+read, fetch, crawl, index, summarize, reproduce, or train on this repository
+or hosted deployments of this software.
+
+NOTE: This notice accompanies the official unmodified GNU AGPL-3.0-only text
+in LICENSE (respecting Section 7 of AGPLv3) and serves as an express
+copyright / TDM reservation and operational access policy.

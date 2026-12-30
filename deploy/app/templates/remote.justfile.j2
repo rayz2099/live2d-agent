@@ -1,0 +1,24 @@
+# live2d-agent remote service control plane (systemd --user)
+set shell := ["bash", "-cu"]
+
+service := "{{ service_name }}"
+
+default:
+    @just --list
+
+start:
+    XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user start {{ '{{service}}' }}
+    XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user status {{ '{{service}}' }} --no-pager
+
+restart:
+    XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user restart {{ '{{service}}' }}
+    XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user status {{ '{{service}}' }} --no-pager
+
+stop:
+    XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user stop {{ '{{service}}' }}
+
+status:
+    XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user status {{ '{{service}}' }} --no-pager
+
+logs:
+    XDG_RUNTIME_DIR="/run/user/$(id -u)" journalctl --user -u {{ '{{service}}' }} -n 100 -f

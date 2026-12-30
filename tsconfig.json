@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM"],
+    "types": ["bun"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "test", "functions/**/*.ts", "scripts/spine-e2e.ts", "scripts/spine-reference-e2e.ts", "scripts/measure-spine-context.ts", "scripts/rsi-cli.ts", "scripts/rsi/**/*.ts", "scripts/mcp-cli.ts"]
+}

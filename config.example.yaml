@@ -1,0 +1,89 @@
+# live2d-agent runtime configuration template
+# Copy to config.yaml and adjust values before running `just dev` or `bun run src/main.ts`.
+# Strings support $VAR / ${VAR} environment expansion; config.yaml is excluded from Git.
+# Inspect or switch active provider alias: `just provider` / `just provider default` / `just provider local`
+
+server:
+  host: 0.0.0.0
+  port: 10800
+
+# Optional: multi-user web workbench accounts (isolates projects, assets, and settings per user).
+# When omitted, a default account `ray / ray` is enabled for quick local startup.
+# users:
+#   - username: ray
+#     password: $LIVE2D_RAY_PASSWORD
+#   - username: artist2
+#     password: $ARTIST2_PASSWORD
+
+# Active LLM provider alias under `providers.<alias>`.
+# Omit `provider` to run in workbench + external `/mcp` Agent mode without a built-in LLM.
+provider: default
+
+providers:
+  # OpenAI-compatible cloud gateway
+  default:
+    api: openai-responses
+    baseUrl: https://api.openai.com/v1
+    apiKey: $OPENAI_API_KEY
+    model: gpt-5
+    reasoning: medium
+    contextWindow: 1000000
+    maxTokens: 128000
+    # Image generation / occlusion inpainting model (inherits baseUrl/apiKey when omitted)
+    image:
+      api: openai-images
+      model: gpt-image-2.5-sunburst
+
+  # Local OpenAI-compatible gateway (e.g. vLLM / LiteLLM / Ollama proxy)
+  local:
+    api: openai-completions
+    baseUrl: http://127.0.0.1:8080/v1
+    apiKey: $LOCAL_LLM_API_KEY
+    model: your-local-model
+    reasoning: medium
+    contextWindow: 128000
+    maxTokens: 16384
+    image:
+      api: openai-images
+      model: your-image-model
+
+# Optional: automatic conversation compaction thresholds
+# compaction:
+#   triggerTokens: 128000
+#   keepRecentTokens: 28000
+
+# Optional: external Agent Streamable HTTP MCP gateway (`/mcp`) auth and timeout
+# When `token` is omitted, no Bearer authentication is enforced.
+# mcp:
+#   token: $LIVE2D_MCP_TOKEN
+#   defaultSyncTimeoutMs: 120000
+
+# Optional: dedicated decomposition image model (decoupled from chat LLM) and external async decompose MCP servers.
+# Supports `openai-images`, `gemini-native`, or `gemini-interactions` (native multi-layer transparent RGBA PNG output).
+# decompose:
+#   image:
+#     api: gemini-interactions
+#     model: gemini-nano-banana-3
+#     baseUrl: https://generativelanguage.googleapis.com/v1beta
+#     apiKey: $GEMINI_API_KEY
+#     apiRevision: "2026-05-20"
+#   accelerators:
+#     local_decompose:
+#       enabled: false  # 设为 false 可暂时禁用 Ming-Image（保留配置）
+#       transport: mcp-http
+#       url: http://127.0.0.1:18420/mcp
+#       toolName: decompose_layers
+#       engine: ming-image
+#       timeoutMs: 600000
+
+# Optional: external desktop Spine MCP endpoint for read-only capability probing (spine-editor itself needs no external MCP).
+# spine:
+#   endpoint: http://127.0.0.1:10801/mcp
+#   targetVersion: "4.2"
+#   timeoutMs: 15000
+
+logging:
+  dir: ./data/logs
+  level: info
+
+dataDir: ./data

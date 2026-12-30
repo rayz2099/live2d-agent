@@ -1,0 +1,347 @@
+---
+- name: Deploy live2d-agent (generic parameterized playbook)
+  hosts: targets
+  gather_facts: true
+  vars:
+    local_root: "{{ playbook_dir }}/../.."
+    remote_home: "{{ ansible_facts['env']['HOME'] }}"
+    config_dir: "{{ remote_home }}/.config/live2d-agent"
+    sync_mode: "rsync"
+    repo_url: ""
+    repo_branch: "master"
+    service_manager: "systemd_user"
+    service_name: "live2d-agent.service"
+    service_port: 10800
+    bun_version: "1.4.5"
+    bun_download_mirror: "https://registry.npmmirror.com/@oven"
+    npm_registry: ""
+    http_proxy: ""
+    no_proxy: "127.0.0.1,localhost"
+    ffmpeg_linux_url: "https://ffmpeg.martin-riedl.de/redirect/latest/linux/amd64/release/ffmpeg.zip"
+    ffprobe_linux_url: "https://ffmpeg.martin-riedl.de/redirect/latest/linux/amd64/release/ffprobe.zip"
+    config_file: "config.yaml"
+    env_filename: "app.env"
+    env_file: "{{ config_dir }}/{{ env_filename }}"
+    app_ffmpeg_bin: "{{ deploy_dir }}/bin/ffmpeg"
+    app_ffprobe_bin: "{{ deploy_dir }}/bin/ffprobe"
+    systemd_user_dir: "{{ remote_home }}/.config/systemd/user"
+
+  tasks:
+    - name: Validate required deployment variables
+      ansible.builtin.assert:
+        that:
+          - deploy_dir is defined and (deploy_dir | length) > 0
+          - sync_mode in ['rsync', 'git']
+          - service_manager in ['systemd_user', 'nohup']
+          - sync_mode != 'git' or (repo_url | length) > 0
+        fail_msg: "Missing required variables. Copy deploy/app/vars.example.yml to vars.yml and pass via -e @vars.yml."
+
+    - name: Ensure deployment and config directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ deploy_dir }}"
+        - "{{ deploy_dir }}/bin"
+        - "{{ config_dir }}"
+        - "{{ systemd_user_dir }}"
+        - "{{ remote_home }}/.local/bin"
+
+    - name: Ensure Bun {{ bun_version }} is installed on target host
+      ansible.builtin.shell: |
+        set -euo pipefail
+        bun_dir="{{ remote_home }}/.bun/bin"
+        bun_bin="$bun_dir/bun"
+        target_ver="{{ bun_version }}"
+        cur_ver=""
+        if [ -x "$bun_bin" ]; then
+          cur_ver=$("$bun_bin" --version 2>/dev/null || true)
+        fi
+        if [ "$cur_ver" != "$target_ver" ]; then
+          mkdir -p "$bun_dir"
+          if grep -qw avx2 /proc/cpuinfo; then
+            pkg_name="bun-linux-x64"
+          else
+            pkg_name="bun-linux-x64-baseline"
+          fi
+          tmp_dir=$(mktemp -d)
+          trap 'rm -rf "$tmp_dir"' EXIT
+          url="{{ bun_download_mirror }}/${pkg_name}/-/${pkg_name}-${target_ver}.tgz"
+          curl -fsSL --max-time 60 "$url" -o "$tmp_dir/bun.tgz"
+          tar -xzf "$tmp_dir/bun.tgz" -C "$tmp_dir"
+          cp "$tmp_dir/package/bin/bun" "$bun_dir/.bun.tmp"
+          chmod 0755 "$bun_dir/.bun.tmp"
+          mv -f "$bun_dir/.bun.tmp" "$bun_bin"
+          echo "upgraded:${cur_ver:-none}->${target_ver}"
+        fi
+        echo "bun_ok:$("$bun_bin" --version)"
+      args:
+        executable: /bin/bash
+      register: bun_ensure_cmd
+      changed_when: "'upgraded:' in bun_ensure_cmd.stdout"
+
+    - name: Set runtime path facts
+      ansible.builtin.set_fact:
+        app_bun_bin: "{{ remote_home }}/.bun/bin/bun"
+        app_bun_dir: "{{ remote_home }}/.bun/bin"
+
+    - name: Download static Linux ffmpeg and ffprobe if missing
+      ansible.builtin.shell: |
+        set -euo pipefail
+        {% if http_proxy | length > 0 %}
+        export HTTP_PROXY="{{ http_proxy }}" HTTPS_PROXY="{{ http_proxy }}" http_proxy="{{ http_proxy }}" https_proxy="{{ http_proxy }}"
+        {% endif %}
+        if [ ! -x "{{ app_ffmpeg_bin }}" ]; then
+          curl -fsSL "{{ ffmpeg_linux_url }}" -o "{{ deploy_dir }}/bin/ffmpeg.zip"
+          unzip -qo "{{ deploy_dir }}/bin/ffmpeg.zip" -d "{{ deploy_dir }}/bin/"
+          rm -f "{{ deploy_dir }}/bin/ffmpeg.zip"
+          chmod +x "{{ app_ffmpeg_bin }}"
+        fi
+        if [ ! -x "{{ app_ffprobe_bin }}" ]; then
+          curl -fsSL "{{ ffprobe_linux_url }}" -o "{{ deploy_dir }}/bin/ffprobe.zip"
+          unzip -qo "{{ deploy_dir }}/bin/ffprobe.zip" -d "{{ deploy_dir }}/bin/"
+          rm -f "{{ deploy_dir }}/bin/ffprobe.zip"
+          chmod +x "{{ app_ffprobe_bin }}"
+        fi
+      args:
+        executable: /bin/bash
+
+    - name: Sync repository via git clone/pull
+      ansible.builtin.shell: |
+        set -euo pipefail
+        if [ ! -d "{{ deploy_dir }}/.git" ]; then
+          git clone --recurse-submodules -b "{{ repo_branch }}" "{{ repo_url }}" "{{ deploy_dir }}"
+        else
+          cd "{{ deploy_dir }}"
+          git fetch origin "{{ repo_branch }}"
+          git checkout "{{ repo_branch }}"
+          git pull --ff-only origin "{{ repo_branch }}"
+          git submodule sync --recursive
+          git submodule update --init --recursive
+        fi
+      args:
+        executable: /bin/bash
+      when: sync_mode == 'git'
+
+    - name: Sync root files via rsync without --delete
+      delegate_to: localhost
+      ansible.builtin.command:
+        argv:
+          - rsync
+          - -az
+          - --exclude=.git
+          - --exclude=.gitmodules
+          - --exclude=node_modules
+          - --exclude=.venv-decompose
+          - --exclude=bin
+          - --exclude=justfile
+          - --exclude=deploy
+          - --exclude=config.yaml
+          - --exclude=config.yaml.*
+          - --exclude=cache.db
+          - --exclude=.playwright-mcp
+          - --exclude=tmp-psd
+          - --exclude=tt
+          - --exclude=.agents
+          - --exclude=.claude
+          - --exclude=.codex
+          - --exclude=.mcp.json
+          - --exclude=test
+          - --exclude=services
+          - --exclude=vendor
+          - --exclude=tmp
+          - --exclude=.DS_Store
+          - --exclude=*.log
+          - --exclude=/src
+          - --exclude=/packages
+          - --exclude=/web
+          - --exclude=/scripts
+          - --exclude=/config
+          - --exclude=/docs
+          - --exclude=data
+          - "{{ local_root }}/"
+          - "{{ inventory_hostname }}:{{ deploy_dir }}/"
+      when: sync_mode == 'rsync'
+      changed_when: true
+
+    - name: Sync controlled code directories cleanly via rsync
+      delegate_to: localhost
+      ansible.builtin.command:
+        argv:
+          - rsync
+          - -az
+          - --delete
+          - --exclude=.DS_Store
+          - --exclude=*.log
+          - --exclude=/vendor/
+          - --exclude=/build/
+          - "{{ local_root }}/{{ item }}/"
+          - "{{ inventory_hostname }}:{{ deploy_dir }}/{{ item }}/"
+      loop:
+        - src
+        - packages
+        - web
+        - scripts
+        - config
+        - docs
+      when: sync_mode == 'rsync'
+      changed_when: true
+
+    - name: Resolve local git short hash
+      delegate_to: localhost
+      ansible.builtin.command:
+        argv: ["git", "rev-parse", "--short", "HEAD"]
+        chdir: "{{ local_root }}"
+      register: local_git_hash_cmd
+      changed_when: false
+
+    - name: Set local git hash fact
+      ansible.builtin.set_fact:
+        local_git_hash: "{{ local_git_hash_cmd.stdout | trim }}"
+
+    - name: Check remote runtime config exists
+      ansible.builtin.stat:
+        path: "{{ deploy_dir }}/{{ config_file }}"
+      register: remote_cfg_stat
+
+    - name: Fail if remote runtime config.yaml is missing
+      ansible.builtin.fail:
+        msg: "Remote runtime config {{ deploy_dir }}/{{ config_file }} is missing. Copy config.example.yaml there first."
+      when: not remote_cfg_stat.stat.exists
+
+    - name: Install JS dependencies and build web + players
+      ansible.builtin.shell: |
+        set -euo pipefail
+        export PATH="{{ app_bun_dir }}:$PATH"
+        export LIVE2D_GIT_HASH="{{ local_git_hash }}"
+        {% if no_proxy | length > 0 %}
+        export NO_PROXY="{{ no_proxy }}"
+        {% endif %}
+        cd "{{ deploy_dir }}"
+        lock_hash=$(sha256sum package.json bun.lock | sha256sum | awk '{print $1}')
+        stamp_file="node_modules/.deploy-lock-hash"
+        if [ ! -d node_modules ] || [ ! -f "$stamp_file" ] || [ "$(cat "$stamp_file")" != "$lock_hash" ]; then
+          {% if npm_registry | length > 0 %}
+          "{{ app_bun_bin }}" install --frozen-lockfile --registry="{{ npm_registry }}"
+          {% else %}
+          "{{ app_bun_bin }}" install --frozen-lockfile
+          {% endif %}
+          mkdir -p node_modules
+          printf '%s' "$lock_hash" > "$stamp_file"
+        fi
+        "{{ app_bun_bin }}" run build
+      args:
+        executable: /bin/bash
+
+    - name: Ensure Python CV virtualenv (.venv-decompose) via uv
+      ansible.builtin.shell: |
+        set -euo pipefail
+        {% if http_proxy | length > 0 %}
+        export HTTP_PROXY="{{ http_proxy }}" HTTPS_PROXY="{{ http_proxy }}" http_proxy="{{ http_proxy }}" https_proxy="{{ http_proxy }}"
+        {% endif %}
+        {% if no_proxy | length > 0 %}
+        export NO_PROXY="{{ no_proxy }}"
+        {% endif %}
+        uv_bin="$(command -v uv || true)"
+        if [ -z "$uv_bin" ] && [ -x "{{ remote_home }}/.local/bin/uv" ]; then
+          uv_bin="{{ remote_home }}/.local/bin/uv"
+        fi
+        if [ -z "$uv_bin" ]; then
+          echo "Missing uv on target host (checked PATH and {{ remote_home }}/.local/bin/uv)" >&2
+          exit 1
+        fi
+        cd "{{ deploy_dir }}"
+        pkgs="pillow==13.0.0 numpy==2.6.0 opencv-python-headless==5.1.0.95"
+        stamp_file=".venv-decompose/.deps-stamp"
+        if [ ! -x .venv-decompose/bin/python ] || [ ! -f "$stamp_file" ] || [ "$(cat "$stamp_file")" != "$pkgs" ]; then
+          if [ ! -x .venv-decompose/bin/python ]; then
+            "$uv_bin" venv --python '>=3.12,<3.14' .venv-decompose
+          fi
+          "$uv_bin" pip install --python .venv-decompose/bin/python $pkgs
+          printf '%s' "$pkgs" > "$stamp_file"
+          echo "venv_updated=1"
+        else
+          echo "venv_ok=1"
+        fi
+      args:
+        executable: /bin/bash
+      register: venv_ensure_cmd
+      changed_when: "'venv_updated=1' in venv_ensure_cmd.stdout"
+
+    - name: Check Linux OS sandbox binaries (bwrap / socat / rg)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        missing=""
+        for b in bwrap socat rg; do
+          command -v "$b" >/dev/null 2>&1 || missing="$missing $b"
+        done
+        if [ -n "$missing" ]; then
+          echo "MISSING:$missing"
+        else
+          echo "SANDBOX_DEPS_OK"
+        fi
+      args:
+        executable: /bin/bash
+      register: sandbox_bins_check
+      changed_when: false
+
+    - name: Warn if Linux OS sandbox binaries are missing
+      ansible.builtin.debug:
+        msg: "decompose_run_script requires{{ sandbox_bins_check.stdout | replace('MISSING:', '') }} — run once on target host: sudo apt install -y bubblewrap socat ripgrep"
+      when: "'MISSING:' in sandbox_bins_check.stdout"
+
+    - name: Render remote environment file
+      ansible.builtin.template:
+        src: "templates/live2d-agent.env.j2"
+        dest: "{{ env_file }}"
+        mode: "0600"
+
+    - name: Render remote justfile and systemd user unit
+      ansible.builtin.template:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: "templates/remote.justfile.j2", dest: "{{ deploy_dir }}/justfile", mode: "0644" }
+        - { src: "templates/live2d-agent.service.j2", dest: "{{ systemd_user_dir }}/{{ service_name }}", mode: "0644" }
+      when: service_manager == 'systemd_user'
+
+    - name: Restart systemd user service
+      ansible.builtin.shell: |
+        set -euo pipefail
+        export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+        systemctl --user daemon-reload
+        systemctl --user enable "{{ service_name }}"
+        systemctl --user restart "{{ service_name }}"
+      args:
+        executable: /bin/bash
+      when: service_manager == 'systemd_user'
+
+    - name: Restart process via nohup
+      ansible.builtin.shell: |
+        set -euo pipefail
+        cd "{{ deploy_dir }}"
+        set -a; source "{{ env_file }}"; set +a
+        pkill -f "src/main.ts {{ config_file }}" 2>/dev/null || true
+        sleep 0.5
+        nohup "{{ app_bun_bin }}" run src/main.ts "{{ config_file }}" > "{{ deploy_dir }}/data/logs/nohup.log" 2>&1 < /dev/null &
+      args:
+        executable: /bin/bash
+      when: service_manager == 'nohup'
+
+    - name: Wait for service port {{ service_port }}
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ service_port }}"
+        timeout: 30
+
+    - name: Verify /api/health
+      ansible.builtin.shell: |
+        set -euo pipefail
+        body=$(curl -fsS --max-time 5 "http://127.0.0.1:{{ service_port }}/api/health")
+        echo "$body"
+        echo "$body" | grep -q '"ok":true'
+      args:
+        executable: /bin/bash
+      changed_when: false

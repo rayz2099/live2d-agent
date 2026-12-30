@@ -1,0 +1,10 @@
+# Copy to vars.yml (gitignored) and fill in paths on your GPU host.
+deploy_dir: "/opt/decompose-mcp"
+service_name: "decompose-mcp.service"
+mcp_port: 18420
+public_host: "127.0.0.1"
+gateway_python: "/opt/conda/envs/decompose/bin/python"
+decompose_engines: "ming-image"
+decompose_default_engine: "ming-image"
+ming_run_script: "/opt/ming-image/run_layer.sh"
+ming_model_dir: "/models/Ming-Image-0.2-Design-Layer"

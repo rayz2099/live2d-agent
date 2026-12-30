@@ -1,0 +1,31 @@
+node_modules/
+.venv-decompose/
+# 官方播放器由锁定依赖生成；Cubism Core 按官方使用协议独立安装，本地文件不入库。
+web/vendor/
+web/build/
+.env
+.env.*
+config.yaml
+config.yaml.*
+.DS_Store
+
+# 会话、恢复检查点与素材仅保留本地，避免运行数据与源码提交耦合。
+data/
+dist-desktop/
+/bin/
+# MCP 连接配置可能包含凭据，不随源码发布。
+.mcp.json
+tmp
+.playwright-mcp/
+cache.db
+tt
+tmp-psd
+
+# 日志残留与私有部署配置（主机、IP、代理、远端路径仅本地保存，Git 仅提交 *.example.* 模板）
+${sys:logFilename}
+deploy/**/inventory.ini
+deploy/**/inventory.*.ini
+deploy/**/vars.yml
+deploy/**/vars.*.yml
+deploy/**/*.env
+!deploy/**/*.example.*

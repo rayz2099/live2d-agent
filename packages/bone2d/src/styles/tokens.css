@@ -1,0 +1,187 @@
+/*
+ * Design tokens of Bone 2D.
+ *
+ * Every colour, size, type step, layer and duration of the interface is named here; app.css and the components use the names,
+ * and the canvas code (viewport overlay, dopesheet, graph editor) reads the same values through src/editor/ui/tokens.ts,
+ * so a change here reaches the whole editor. tests/tokens.test.ts holds the rules: contrast pairs (WCAG AA), every var() is
+ * defined, no hex colour outside this file.
+ */
+.bone2d-root {
+  /* ------------------------------------------------------------ surfaces (Light Studio aligned with live2d-agent) */
+  --bg: #f8fafc; /* the window */
+  --sunken: #f1f5f9; /* inputs, toggles, switch tracks: things that are set into a panel */
+  --sunken-2: #f8fafc; /* cards inside a panel, the canvases of the timeline */
+  --viewport: #e9edf2;
+  --panel: #ffffff;
+  --panel-2: #f1f5f9; /* menus, dialogs */
+  --panel-3: #e2e8f0; /* buttons, chips */
+  --panel-4: #cbd5e1; /* a button under the pointer */
+  --glass: rgba(255, 255, 255, 0.92); /* floating tool bars over the viewport */
+  --scrim: rgba(15, 23, 42, 0.35); /* behind a dialog */
+  --checker: #e2e8f0; /* the checkerboard behind transparent images */
+
+  /* ------------------------------------------------------------ lines and states */
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --hover: rgba(15, 23, 42, 0.045);
+  --press: rgba(15, 23, 42, 0.09);
+  --scroll-thumb: #cbd5e1;
+  --scroll-thumb-hover: #94a3b8;
+
+  /* ------------------------------------------------------------ text (AA >= 4.5:1 on every panel surface up to --panel-3) */
+  --text: #0f172a;
+  --text-dim: #334155;
+  --muted: #475569;
+
+  /* ------------------------------------------------------------ brand and mode colours */
+  --accent: #04724d; /* Setup mode, selection, focus */
+  --accent-ink: #ffffff; /* text on --accent */
+  --accent-soft: rgba(4, 114, 77, 0.12);
+  --accent-line: rgba(4, 114, 77, 0.45);
+  --accent-glow: #065f46; /* the outline of a selected key */
+  --hover-accent: #059669; /* a hovered bone */
+  --animate: #92400e; /* Animate mode, the playhead, keys */
+  --animate-ink: #ffffff; /* text on --animate */
+  --animate-soft: rgba(146, 64, 14, 0.12);
+  --animate-line: rgba(146, 64, 14, 0.45);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.12);
+  --danger-line: rgba(185, 28, 28, 0.42);
+  --danger-ink: #991b1b; /* text on --panel-3 red-tinted surface */
+
+  /* ------------------------------------------------------------ the kinds of things in a rig (icons, chips, viewport gizmos) */
+  --kind-ik: #9a3412;
+  --kind-transform: #6d28d9;
+  --kind-slider: #0369a1;
+  --kind-path: #92400e;
+  --kind-physics: #0f6b63;
+  --kind-clipping: #b91c1c;
+  --kind-boundingbox: #15803d;
+  --axis-x: #dc2626;
+  --axis-y: #16a34a;
+  --gizmo-rotate: #d97706;
+  --gizmo-scale: #2563eb;
+  --gizmo-shear: #7c3aed;
+  --handle-hover: #0f172a; /* a vertex or a path node under the pointer */
+  --vertex-deformed: #ea580c; /* a mesh vertex the current pose has moved (Deform tool) */
+  --mesh-edge: #ea580c; /* a manual mesh edge (Ctrl+drag between two vertices) */
+  --mesh-hull: #0284c7; /* the outline edges of a mesh in the mesh tool */
+  --handle-tangent: #d97706; /* the handles of a path node */
+  --handle-outline: rgba(255, 255, 255, 0.95);
+  --curve-1: #dc2626; /* the channels of the graph editor: x / r, y / g, z / b, w / a */
+  --curve-2: #16a34a;
+  --curve-3: #2563eb;
+  --curve-4: #475569;
+
+  /* ------------------------------------------------------------ the keys of the dopesheet, by what they animate */
+  --key-bone: #2563eb;
+  --key-slot: #7c3aed;
+  --key-ik: #ea580c;
+  --key-deform: #0284c7;
+  --key-order: #ca8a04;
+  --key-event: #db2777;
+  /* the colours a timeline marker can have (a position in the palette is saved, not the colour) */
+  --marker-1: #dc2626;
+  --marker-2: #d97706;
+  --marker-3: #ca8a04;
+  --marker-4: #059669;
+  --marker-5: #2563eb;
+  --marker-6: #7c3aed;
+  --key-outline: rgba(255, 255, 255, 0.95);
+
+  /* ------------------------------------------------------------ timeline and graph canvases */
+  --tl-ruler: #f1f5f9;
+  --tl-grid: rgba(15, 23, 42, 0.08);
+  --tl-grid-frame: rgba(15, 23, 42, 0.04);
+  --tl-row-group: rgba(15, 23, 42, 0.05);
+  --tl-row-alt: rgba(15, 23, 42, 0.024);
+  --tl-row-selected: rgba(4, 114, 77, 0.1);
+  --tl-tick: rgba(15, 23, 42, 0.22);
+  --tl-tick-strong: rgba(15, 23, 42, 0.45);
+  --tl-label: #475569;
+  --tl-label-strong: #0f172a;
+  --tl-after-end: rgba(15, 23, 42, 0.07);
+
+  /* ------------------------------------------------------------ spacing (a 2 px step on a 4 px grid) */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 10px;
+  --sp-6: 12px;
+  --sp-7: 16px;
+  --sp-8: 24px;
+
+  /* ------------------------------------------------------------ shape */
+  --radius-xs: 4px; /* key caps, small inputs inside a control */
+  --radius-sm: 5px; /* buttons, fields */
+  --radius: 8px; /* cards, thumbnails */
+  --radius-lg: 12px; /* menus, dialogs, floating tool bars */
+  --radius-pill: 999px;
+
+  /* ------------------------------------------------------------ sizes of the parts */
+  --h-topbar: 46px;
+  --h-panel-head: 34px;
+  --h-row: 25px; /* tree rows */
+  --h-control: 26px; /* fields, selects, swatches */
+  --h-button: 28px;
+  --h-tl-bar: 40px;
+  --h-tl-ruler: 28px;
+  --h-tl-row: 24px;
+  --w-tl-labels: 232px;
+  --w-label: 90px; /* the label column of an inspector row */
+  --w-key: 24px; /* the key button column of an inspector row */
+  --icon-sm: 14px;
+  --icon-md: 17px;
+
+  /* ------------------------------------------------------------ type */
+  --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  --fs-2xs: 8.5px; /* hotkey letters on tool buttons */
+  --fs-xs: 10px;
+  --fs-sm: 11px;
+  --fs-md: 12.5px; /* the base size */
+  --fs-lg: 14px;
+  --fs-xl: 16px;
+  --fw-semibold: 600;
+  --fw-heading: 650;
+  --fw-bold: 700;
+  --lh: 1.35;
+  --lh-text: 1.55;
+
+  /* ------------------------------------------------------------ layers */
+  --z-empty: 2;
+  --z-border: 3;
+  --z-hud: 4;
+  --z-split: 5;
+  --z-float: 20; /* floating tool windows: above the viewport and its HUD, below menus and dialogs */
+  --z-menu: 50;
+  --z-dialog: 100;
+  --z-toast: 200;
+  --z-tooltip: 300;
+
+  /* ------------------------------------------------------------ depth and motion */
+  --shadow: 0 10px 28px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.1);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --dur-fast: 0.08s;
+  --dur: 0.12s;
+  --dur-slow: 0.18s;
+  --ease: ease-out;
+
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bone2d-root {
+    --dur-fast: 0.01ms;
+    --dur: 0.01ms;
+    --dur-slow: 0.01ms;
+  }
+}
+
+/* Chinese: Latin letters stay in Inter, the characters come from the system's Simplified Chinese font */
+.bone2d-root,
+.bone2d-root:lang(zh) {
+  --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+}

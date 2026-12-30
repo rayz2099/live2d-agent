@@ -1,0 +1,35 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["bun", "react", "react-dom"],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@/*": ["./packages/bone2d/src/*"]
+    }
+  },
+  "include": [
+    "web/**/*.ts",
+    "web/**/*.tsx",
+    "packages/live2d-editor/src/**/*.ts",
+    "packages/live2d-editor/src/**/*.tsx",
+    "packages/bone2d/src/core/**/*.ts",
+    "packages/bone2d/src/core/**/*.tsx",
+    "packages/bone2d/src/editor/**/*.ts",
+    "packages/bone2d/src/editor/**/*.tsx",
+    "packages/bone2d/src/store/**/*.ts",
+    "packages/bone2d/src/store/**/*.tsx",
+    "packages/bone2d/src/render/**/*.ts",
+    "packages/bone2d/src/render/**/*.tsx",
+    "packages/bone2d/src/i18n/**/*.ts",
+    "packages/bone2d/src/i18n/**/*.tsx",
+    "scripts/build-web.ts",
+    "scripts/build-players.ts"
+  ],
+  "exclude": [
+    "web/players/live2d-runtime.ts",
+    "packages/bone2d/src/main.tsx",
+    "packages/bone2d/src/player/**"
+  ]
+}

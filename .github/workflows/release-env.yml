@@ -1,0 +1,99 @@
+name: Release Runtime Env Pack
+
+on:
+  push:
+    tags:
+      - "env-v*"
+  workflow_dispatch:
+    inputs:
+      env_ref:
+        description: "Env Pack tag / ref (e.g. env-v1)"
+        required: false
+        default: "env-v1"
+      bun_version:
+        description: "Portable Bun version"
+        required: false
+        default: "1.4.5"
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    name: Pack Env (${{ matrix.platform }}-${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: darwin
+            arch: arm64
+          - platform: win32
+            arch: x64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Resolve env ref
+        id: ref
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/env-v* ]]; then
+            ENV_REF="${GITHUB_REF#refs/tags/}"
+          else
+            ENV_REF="${{ inputs.env_ref || 'env-v1' }}"
+          fi
+          echo "env_ref=${ENV_REF}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Env Pack (${{ matrix.platform }}-${{ matrix.arch }})
+        run: |
+          bun run scripts/pack-env.ts \
+            --platform "${{ matrix.platform }}" \
+            --arch "${{ matrix.arch }}" \
+            --env-ref "${{ steps.ref.outputs.env_ref }}" \
+            --bun-version "${{ inputs.bun_version || '1.4.5' }}" \
+            --download
+
+      - name: Upload Env Pack artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: env-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist-desktop/env/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish Env Pack Release
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Env Pack artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: env-assets
+          merge-multiple: true
+
+      - name: Resolve env ref
+        id: ref
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/env-v* ]]; then
+            ENV_REF="${GITHUB_REF#refs/tags/}"
+          else
+            ENV_REF="${{ inputs.env_ref || 'env-v1' }}"
+          fi
+          echo "env_ref=${ENV_REF}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish Env Pack to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ref.outputs.env_ref }}
+          name: Live2D Agent Runtime Env Pack (${{ steps.ref.outputs.env_ref }})
+          body: |
+            Standalone runtime environment packs (`bun` + static `ffmpeg`/`ffprobe`) for Live2D Agent Lite App.
+            - macOS Apple Silicon: `live2d-agent-env-darwin-arm64-${{ steps.ref.outputs.env_ref }}.zip`
+            - Windows x64: `live2d-agent-env-win32-x64-${{ steps.ref.outputs.env_ref }}.zip`
+          files: env-assets/*

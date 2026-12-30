@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SekiLive</title>
+    <link rel="stylesheet" href="./setup.css" />
+  </head>
+  <body>
+    <div class="titlebar-drag" aria-hidden="true"></div>
+    <main class="shell">
+      <!-- 默认呈现极简启动态，环境完整时全程无清单闪烁，静候主进程切入工作台 -->
+      <section class="splash" id="splash-view" aria-live="polite">
+        <div class="splash-logo-wrap">
+          <img
+            class="splash-logo"
+            src="../assets/icon.png"
+            alt="SekiLive"
+            width="72"
+            height="72"
+          />
+        </div>
+        <div class="splash-brand">SekiLive</div>
+        <div class="splash-status" id="splash-status">
+          <span class="spinner spinner-subtle" id="splash-spinner" aria-hidden="true"></span>
+          <span id="splash-status-text">正在检查本地环境…</span>
+        </div>
+
+        <div class="splash-error" id="splash-error" hidden>
+          <div class="splash-error-detail" id="splash-error-msg"></div>
+          <div class="splash-error-actions">
+            <button id="btn-splash-retry" class="btn primary btn-compact" type="button">
+              重试启动
+            </button>
+            <button id="btn-splash-logs" class="btn secondary btn-compact" type="button">
+              打开日志目录
+            </button>
+            <button id="btn-splash-repair" class="btn secondary btn-compact" type="button">
+              修复环境
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 仅在缺失必要运行时或用户主动选择修复环境时淡入展示完整引导卡片 -->
+      <section class="card setup-card" id="setup-view" hidden>
+        <header class="head">
+          <div class="brand">
+            <img class="logo-icon" src="../assets/icon.png" alt="SekiLive" width="46" height="46" />
+            <div>
+              <h1>SekiLive</h1>
+              <p class="sub" id="version-meta">正在检测本地高性能工作台环境...</p>
+            </div>
+          </div>
+          <span class="badge" id="env-badge">env-v1</span>
+        </header>
+
+        <div class="status-banner" id="status-banner">
+          <span class="spinner" id="status-spinner"></span>
+          <span id="status-text">正在自检本地运行时（Bun / FFmpeg / Cubism Core）...</span>
+        </div>
+
+        <ul class="checklist" id="checklist"></ul>
+
+        <div class="installer" id="installer-panel" hidden>
+          <div class="field">
+            <label for="mirror-input">镜像加速地址（可选）</label>
+            <input
+              id="mirror-input"
+              type="url"
+              placeholder="例如 https://ghfast.top/ 或完整 .zip 地址"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="actions">
+            <button id="btn-install" class="btn primary" type="button">
+              一键下载并安装 Env Pack (env-v1)
+            </button>
+            <button id="btn-local" class="btn secondary" type="button">
+              导入本地 Env Pack (.zip)
+            </button>
+          </div>
+
+          <div class="progress-wrap" id="progress-wrap" hidden>
+            <div class="progress-bar">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <div class="progress-meta">
+              <span id="progress-msg">准备下载...</span>
+              <span id="progress-pct">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <footer class="foot">
+          <button id="btn-retry" class="link-btn" type="button">重新检测</button>
+          <button id="btn-logs" class="link-btn" type="button">打开日志目录</button>
+          <button id="btn-runtime" class="link-btn" type="button">打开运行时目录</button>
+        </footer>
+      </section>
+    </main>
+    <script src="./setup.js"></script>
+  </body>
+</html>

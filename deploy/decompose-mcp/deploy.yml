@@ -1,0 +1,107 @@
+---
+- name: Deploy unified async decompose-mcp service
+  hosts: targets
+  gather_facts: true
+  vars:
+    local_service_dir: "{{ playbook_dir }}/../../services/decompose-mcp"
+    remote_home: "{{ ansible_facts['env']['HOME'] }}"
+    systemd_user_dir: "{{ remote_home }}/.config/systemd/user"
+    service_name: "decompose-mcp.service"
+    mcp_port: 18420
+    public_host: "{{ ansible_host | default(inventory_hostname) }}"
+    decompose_engines: "ming-image"
+    decompose_default_engine: "ming-image"
+
+  tasks:
+    - name: Validate required decompose-mcp variables
+      ansible.builtin.assert:
+        that:
+          - deploy_dir is defined and (deploy_dir | length) > 0
+          - gateway_python is defined and (gateway_python | length) > 0
+          - ming_run_script is defined and (ming_run_script | length) > 0
+          - ming_model_dir is defined and (ming_model_dir | length) > 0
+        fail_msg: "Missing required variables. Copy deploy/decompose-mcp/vars.example.yml to vars.yml and pass via -e @vars.yml."
+
+    - name: Ensure deployment, logs, work, and systemd user directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ deploy_dir }}"
+        - "{{ deploy_dir }}/logs"
+        - "{{ deploy_dir }}/work"
+        - "{{ systemd_user_dir }}"
+
+    - name: Sync services/decompose-mcp sources to target host
+      ansible.builtin.command:
+        argv: >-
+          {{
+            [
+              'rsync', '-az', '--delete',
+              '--exclude=__pycache__', '--exclude=work', '--exclude=logs',
+              '--exclude=tests', '--exclude=.DS_Store',
+            ]
+            + (['-e', 'ssh ' ~ ansible_ssh_common_args] if (ansible_ssh_common_args | default('') | length) > 0 else [])
+            + [
+              local_service_dir ~ '/',
+              ((ansible_user ~ '@') if (ansible_user is defined and (ansible_user | length) > 0) else '') ~ (ansible_host | default(inventory_hostname)) ~ ':' ~ deploy_dir ~ '/',
+            ]
+          }}
+      delegate_to: localhost
+      changed_when: true
+
+    - name: Verify gateway python dependencies (starlette, uvicorn, PIL, numpy)
+      ansible.builtin.command:
+        argv:
+          - "{{ gateway_python }}"
+          - -c
+          - "import starlette, uvicorn, PIL, numpy; print('GATEWAY_DEPS_OK')"
+      changed_when: false
+
+    - name: Stop legacy process listening on port {{ mcp_port }} if unmanaged
+      ansible.builtin.shell: |
+        set -euo pipefail
+        if systemctl --user is-active --quiet "{{ service_name }}"; then
+          exit 0
+        fi
+        pids="$(ss -tlnp 2>/dev/null | grep -E ':{{ mcp_port }}\b' | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | sort -u || true)"
+        if [ -n "$pids" ]; then
+          echo "$pids" | xargs -r kill || true
+          sleep 1
+        fi
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Render decompose-mcp systemd user unit
+      ansible.builtin.template:
+        src: templates/decompose-mcp.service.j2
+        dest: "{{ systemd_user_dir }}/{{ service_name }}"
+        mode: "0644"
+
+    - name: Reload systemd user daemon and restart {{ service_name }}
+      ansible.builtin.shell: |
+        set -euo pipefail
+        systemctl --user daemon-reload
+        systemctl --user enable --now "{{ service_name }}"
+        systemctl --user restart "{{ service_name }}"
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Wait for /health endpoint on port {{ mcp_port }}
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ mcp_port }}/health"
+        method: GET
+        return_content: true
+        status_code: 200
+      register: health_resp
+      retries: 15
+      delay: 1
+      until: health_resp.status == 200 and (health_resp.json.status | default('')) == 'ok'
+
+    - name: Print deployed service verification summary
+      ansible.builtin.debug:
+        msg:
+          - "decompose-mcp deployed: http://{{ public_host }}:{{ mcp_port }}/mcp"

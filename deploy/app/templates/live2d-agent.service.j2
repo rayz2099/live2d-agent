@@ -1,0 +1,19 @@
+[Unit]
+Description=live2d-agent service
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={{ deploy_dir }}
+EnvironmentFile={{ env_file }}
+Environment=PATH={{ app_bun_dir }}:/usr/local/bin:/usr/bin:/bin
+Environment=MALLOC_ARENA_MAX=2
+Environment=VIPS_CONCURRENCY=4
+OOMPolicy=continue
+ManagedOOMPreference=avoid
+ExecStart={{ app_bun_bin }} run src/main.ts {{ config_file | default('config.yaml') }}
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
