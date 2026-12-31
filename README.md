@@ -2,61 +2,71 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [Homepage](https://live2d.linran.top) | [Releases](https://github.com/rayz2099/sekilive/releases)
 
-> Latest release: **`v0.0.10`** · Repository: [`rayz2099/sekilive`](https://github.com/rayz2099/sekilive)
+> Latest release: **`v0.0.11`** · Repository: [`rayz2099/sekilive`](https://github.com/rayz2099/sekilive)
 
-**AI-assisted 2D character rigging and animation workbench** — available as a lightweight **desktop app** (macOS Apple Silicon & Windows x64) and a **self-hosted multi-user web server**. Combines an interactive **Live2D editor**, an interactive **Spine skeletal editor**, progressive layer decomposition & cleanup, multi-format alpha video export, and a standard `/mcp` external Agent gateway in pure TypeScript (zero JVM dependency).
-
----
-
-## Key Capabilities
-
-- **Interactive Live2D Editor (`live2d-editor`)**
-  - Real-time WebGL2 editing of ArtMeshes, warp/rotation deformers, parameters, physics, and motion curves.
-  - Pure TypeScript compiler/exporter for **Live2D Cubism 5.3** (`.cmo3`, `.can3`, `.moc3`, `.model3.json`).
-  - Shared document state and undo stack between the artist and AI Agents.
-
-- **Interactive Spine Skeletal Editor (`spine-editor`)**
-  - Deeply integrated with the MIT-licensed **Bone 2D** core (`packages/bone2d/`).
-  - Visual bone rigging, weighted meshes, IK/transform/path/physics constraints, dopesheet & graph editor.
-  - Direct export of **Spine 4.2** runtime bundles (`.json` + `.atlas` + PMA textures) with no external desktop Spine software or CLI required.
-
-- **Progressive Layer Decomposition & PS-Grade Cleanup**
-  - Built-in single-part peeling, occlusion inpainting, offline deterministic EDT color-bleed filling, floating-island/dust inspection, magic-wand/lasso/brush erasing, and edge defringing.
-  - Optional unified async MCP gateway (`services/decompose-mcp/`) to plug in self-hosted open-source GPU decomposition models such as **Ming-Image-0.2-Design-Layer**, with post-processing for source-pixel reprojection, mask-only extraction, original alpha preservation, ROI inference, and automatic Z-order correction.
-
-- **Three-Format Action Video Export**
-  - **`WebM Alpha` (default)**: VP9 + `yuva420p` transparent video with compact size for direct browser and inline chat preview (on checkerboard backdrop).
-  - **`MOV` (AE / NLE master)**: Apple ProRes 4444 (`yuva444p10le`, 16-bit alpha) for After Effects, Premiere Pro, Jianying, and Final Cut Pro.
-  - **`MP4` (universal sharing)**: H.264 (`yuv420p`, opaque background) for quick sharing on mobile and messaging apps.
-  - Deterministic offscreen WebGL2 rendering with physics warm-up and HTTP `206 Range` playback support across both editors.
-
-- **Flexible AI Co-Editing & External `/mcp` Gateway**
-  - Works with OpenAI Responses / Completions compatible LLM gateways and `openai-images` / `gemini-native` image models.
-  - Exposes a Streamable HTTP `/mcp` gateway so external MCP-compatible agents can inspect and edit projects live while artists watch changes in real time. Omit `provider` in `config.yaml` to run strictly in external-Agent mode.
+**AI-assisted 2D character rigging and animation workbench** — combining an interactive **Live2D Cubism 5.3 editor**, an interactive **Spine 4.2 skeletal editor**, 30–40 layer commercial decomposition & PS-grade cleanup, three-format alpha video export, and a local **`/mcp` external Agent gateway** in pure TypeScript (zero JVM dependency). Available as a lightweight **desktop app** (macOS Apple Silicon & Windows x64) and a **self-hosted multi-user web server**.
 
 ---
 
-## Desktop App (Out-of-the-Box)
+## One-Click Install & Launch
 
-Prebuilt lightweight installers for **macOS (Apple Silicon / arm64)** and **Windows (x64)** are published on [GitHub Releases](https://github.com/rayz2099/sekilive/releases).
+### Option A — Let Your AI Agent Install & Launch It (Copy-Paste Prompt)
 
-**macOS one-line trust-free install** (downloads the latest release, strips quarantine, and ad-hoc signs locally so Gatekeeper never prompts):
+Paste this prompt into **`agy` / Antigravity / Codex / Cursor** (or any MCP-capable coding agent) to install the desktop app, install all 4 SekiLive Skills, launch the GUI, and connect `/mcp` automatically:
+
+```text
+Please install, launch, and connect SekiLive for me:
+1. Detect my OS and install the latest SekiLive desktop release:
+   - macOS (Apple Silicon / arm64): run
+     curl -fsSL https://raw.githubusercontent.com/rayz2099/sekilive/master/scripts/install-mac.sh | bash
+   - Windows (x64): download and install the latest v* release installer from
+     https://github.com/rayz2099/sekilive/releases (ignore env-v* runtime packs).
+2. Install the 4 SekiLive Skills (sekilive, sekilive-decompose, sekilive-live2d, sekilive-spine) into ~/.agents/skills/<name>/SKILL.md:
+   - If inside a cloned sekilive repo, run `just install-skills`.
+   - Otherwise, download each file directly from
+     https://raw.githubusercontent.com/rayz2099/sekilive/master/.agents/skills/<name>/SKILL.md
+     (leave unrelated skills untouched).
+3. Launch SekiLive (`open -a SekiLive` on macOS, or `& "$env:LOCALAPPDATA\Programs\SekiLive\SekiLive.exe"` on Windows PowerShell) and poll http://127.0.0.1:10800/api/health until it returns HTTP 200.
+4. Connect to the local Streamable HTTP MCP server at http://127.0.0.1:10800/mcp (no built-in LLM key is required), verify tool discovery works, and confirm everything is ready.
+```
+
+### Option B — One-Click Desktop Install (Manual)
+
+- **macOS (Apple Silicon / arm64)** — fetches the latest release, strips quarantine, and ad-hoc signs locally so Gatekeeper never prompts:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/rayz2099/sekilive/master/scripts/install-mac.sh | bash
+open -a SekiLive
 ```
 
-- **Split App & `env-v1` Runtime Architecture**: The lightweight desktop app is decoupled from the standalone `env-v1` runtime pack (portable `bun` + static `ffmpeg` / `ffprobe`). On first launch, SekiLive downloads and installs the runtime pack in one click; subsequent app upgrades only update the app layer without re-downloading the runtime.
-- **Zero-Login & Hardware Acceleration**: Runs login-free by default for local single-user workflows, with high-performance mode, discrete GPU preference, and automatic hardware video encoder probing.
-- **6-Section Settings Panel**: Unified desktop settings covering quick model templates, customizable **Keymapping** shortcuts, and **one-click in-app trust-free updates**.
-- **Single-Instance Process Lock**: Enforces one active desktop instance to prevent duplicate windows and local port collisions.
-- **Always-On Local `/mcp` Endpoint**: Keeps `http://127.0.0.1:10800/mcp` available while the app is running so **Codex**, **Claude Code**, and other MCP clients can connect directly.
+- **Windows (x64)** — download the latest **`v0.0.11`** installer from [GitHub Releases](https://github.com/rayz2099/sekilive/releases) (ignore `env-v*` archives).
+
+**Desktop highlights:**
+- **Split Lite App & `env-v1` Runtime**: Portable `bun` + static `ffmpeg` / `ffprobe` are decoupled into the standalone `env-v1` pack. First launch downloads and installs it in one click; subsequent app updates never re-download the runtime.
+- **Zero-Login & High-Performance Mode**: Runs login-free for local single-user workflows with discrete GPU preference and hardware video encoder probing.
+- **6-Section Settings & Trust-Free Updates**: Quick model templates, customizable **Keymapping** shortcuts, and one-click in-app updates.
+- **Single-Instance Lock & Always-On `/mcp`**: Prevents duplicate windows/port conflicts and keeps `http://127.0.0.1:10800/mcp` live while open.
+
+### Option C — One-Click Local Dev / Self-Hosted Server
+
+Requires [Bun](https://bun.sh/) (v1.4+), [just](https://github.com/casey/just), `curl`, and `unzip`. Static `ffmpeg` / `ffprobe` are fetched automatically into `./bin/` by `just install`.
+
+```bash
+git clone https://github.com/rayz2099/sekilive.git
+cd sekilive
+just install          # install deps, fetch ffmpeg/ffprobe, build web assets
+just dev              # start the unified dual-editor server (or `just desktop-dev` for Electron hot-reload)
+```
+
+For multi-user server deployments, copy `config.example.yaml` to `config.yaml` and configure `users:` (when omitted, default login is **`ray` / `ray`** — change it immediately for any shared or LAN deployment). Omit `provider` to run purely in external `/mcp` mode.
 
 ---
 
-## Agent Skills (`agy` / Antigravity) & Direct `/mcp`
+## Dual-Brain AI Co-Editing, Skills & Auto-Detection
 
-SekiLive ships 4 concise, executable skills under `.agents/skills/` for external agents such as **`agy` / Antigravity**, allowing end-to-end driving **without configuring a built-in LLM `provider`** in `config.yaml`:
+SekiLive uses a **single editing kernel with two interchangeable brains**: the built-in AI assistant for artists out of the box, and external agents (`agy` / Antigravity / Codex / Cursor) via `/mcp` + Skills for power users and batch pipelines.
+
+### 4 Built-in Agent Skills (`.agents/skills/`)
 
 | Skill | Purpose |
 | --- | --- |
@@ -65,45 +75,30 @@ SekiLive ships 4 concise, executable skills under `.agents/skills/` for external
 | `sekilive-live2d` | Live2D Cubism 5.3 rigging, physics, 9-grid QA (≥ 80), `.cmo3`/`.can3`/`.moc3` & WebM Alpha / MP4 / GIF delivery |
 | `sekilive-spine` | Spine 4.2 PSD sync, ground-aligned Auto-Rig, IK & weights, 8-phase audit (0 penetration / 0 warnings), bundle & video export |
 
-Install all 4 skills into `~/.agents/skills/` with one idempotent command (only links `sekilive*` entries and leaves unrelated skills untouched):
+From inside the repository, symlink all 4 skills into `~/.agents/skills/` idempotently (leaves unrelated skills untouched):
 
 ```bash
 just install-skills
 ```
 
-- **Zero built-in LLM required**: External agents connect directly to `http://127.0.0.1:10800/mcp` and operate live editors through `project_create` / `project_call` / `job_wait`.
-- **Auto-detected `/v1beta/interactions`**: When a native Gemini Interactions image endpoint is configured, `decompose_auto_pipeline(backend="auto")` automatically routes multi-layer transparent RGBA decomposition through `POST /v1beta/interactions` with strict PNG, alpha, and checkerboard gates.
+### Zero-Config `/mcp` & `/v1beta/interactions` Auto-Detection
+
+- **Zero built-in LLM required**: External agents connect directly to `http://127.0.0.1:10800/mcp` and drive live editors via `project_create` / `project_call` / `job_wait`. Self-generated PNG layers can be written directly into the editable PSD via `psd_edit_doc` (`add_layer` / `replace_layer_pixels`, supporting `file_path` or `pixels_base64`).
+- **Built-in assistant defaults**: Uses `gpt-6.3` with `reasoning: "medium"` as the default template. When a weaker model or lower reasoning level (`off` / `minimal` / `low` or older/lightweight models) is selected, a **soft confirmation bar** recommends flagship reasoning models (`GPT-6.3+` / `Medium`+) without hard-blocking execution.
+- **Deterministic `/v1beta/interactions` auto-detection**: If `decomposeImage` is left unset (not explicitly disabled via `null`), SekiLive automatically detects `gemini-interactions` from any configured provider that declares a `nano-banana-*` model or points to `generativelanguage.googleapis.com`, normalizes the endpoint to `/v1beta`, and displays the detected source explicitly in Settings with one-click override or disable.
 
 ---
 
-## Quick Start (Development & Self-Hosted Server)
+## Core Capabilities
 
-### Prerequisites
+- **Interactive Live2D Editor (`live2d-editor`)**: Real-time WebGL2 editing of ArtMeshes, warp/rotation deformers, parameters, physics, and motion curves. Pure TypeScript compiler/exporter for **Live2D Cubism 5.3** (`.cmo3`, `.can3`, `.moc3`, `.model3.json`). Shared document state and undo stack between artist and AI Agent.
+- **Interactive Spine Skeletal Editor (`spine-editor`)**: Integrated with the MIT-licensed **Bone 2D** core (`packages/bone2d/`). Visual rigging, weighted meshes, IK/transform/path/physics constraints, dopesheet & graph editor. Direct **Spine 4.2** export (`.json` + `.atlas` + PMA textures) without external Spine software or CLI.
+- **Progressive Layer Decomposition & PS-Grade Cleanup**: Single-part peeling, occlusion inpainting, offline EDT color-bleed filling, floating-island/dust inspection, magic-wand/lasso/brush erasing, edge defringing, and DAG Undo/Redo. Optional unified async GPU MCP (`services/decompose-mcp/`) for self-hosted models such as **Ming-Image-0.2-Design-Layer**.
+- **Three-Format Action Video Export**: **`WebM Alpha`** (default VP9 + `yuva420p` inline preview), **`MOV`** (Apple ProRes 4444 16-bit alpha master for AE/NLE), and **`MP4`** (H.264 universal sharing). Deterministic offscreen WebGL2 rendering with physics warm-up and HTTP `206 Range` playback.
 
-- [Bun](https://bun.sh/) (v1.4+)
-- [just](https://github.com/casey/just)
-- `curl` and `unzip` (static `ffmpeg` / `ffprobe` binaries are downloaded automatically into `./bin/` by `just ffmpeg-install`)
+---
 
-### Run Locally (Self-Hosted Server Mode)
-
-```bash
-git clone https://github.com/rayz2099/sekilive.git
-cd sekilive
-
-# 1. Install dependencies, fetch static ffmpeg/ffprobe, and build frontend assets
-just install
-
-# 2. Create your private runtime config (never committed)
-cp config.example.yaml config.yaml
-# Edit config.yaml with your API keys (or omit `provider` for external /mcp mode)
-
-# 3. Start the unified dual-editor workbench server
-just dev
-```
-
-Self-hosted server mode supports **multi-user account isolation** via `users:` in `config.yaml`. When `users` is omitted, the default login is **`ray` / `ray`** — change it immediately for any shared or LAN deployment.
-
-### Desktop Development & Packaging
+## Desktop Packaging & Optional Cubism Core
 
 ```bash
 # Launch Electron desktop shell with full auto hot-reload
@@ -116,8 +111,8 @@ just pack-env-mac
 just pack-desktop-mac
 ```
 
-- **Automated Releases (GitHub Actions)**:
-  - Pushing a `v*` tag (e.g. `v0.0.10`) triggers [`.github/workflows/release.yml`](./.github/workflows/release.yml) to build and publish **macOS arm64** and **Windows x64** Lite App installers with `SHA256SUMS.txt`.
+- **Automated GitHub Actions Releases**:
+  - Pushing a `v*` tag (e.g. `v0.0.11`) triggers [`.github/workflows/release.yml`](./.github/workflows/release.yml) to build and publish **macOS arm64** and **Windows x64** Lite App installers with `SHA256SUMS.txt`.
   - Pushing an `env-v*` tag (e.g. `env-v1`) triggers [`.github/workflows/release-env.yml`](./.github/workflows/release-env.yml) to build and publish the standalone cross-platform runtime packs.
 
 ### Optional: Live2D Cubism Core (for Read-Only Runtime Preview)
