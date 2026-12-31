@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, PanelLeftOpen, PanelRightOpen } from "lucide-react";
 import { isMacDesktop } from "../settings/desktop-bridge";
 import type { Attachment } from "./chat";
-import { type DecomposeBackdrop, type DecomposeController } from "./decompose-controller";
+import { resolveRevisionHistoryTargets, type DecomposeBackdrop, type DecomposeController } from "./decompose-controller";
 import { DecomposeStage, type DecomposeStageActions } from "./decompose-stage";
 import { flattenLayersTopFirst } from "./decompose-stage-helpers";
 import {
@@ -78,12 +78,15 @@ export function LayerPsWorkspace({
     soloSnapshotRef.current = null;
   }, [ctrl.sessionId, ctrl.state?.revId]);
 
-  // AI 运行加锁时自动切回抓手并清空选区，避免残留编辑工具阻塞只读平移浏览。
+  const ctrlRef = useRef(ctrl);
+  ctrlRef.current = ctrl;
+
+  // 仅在 AI 运行加锁切换瞬间切回抓手并清空选区，避免依赖每次渲染新建的 ctrl 对象触发死循环。
   useEffect(() => {
     if (!agentLocked) return;
-    if (ctrl.maskTool !== "none") ctrl.setMaskTool("none");
+    if (ctrlRef.current.maskTool !== "none") ctrlRef.current.setMaskTool("none");
     stageActionsRef.current?.clearSelection();
-  }, [agentLocked, ctrl]);
+  }, [agentLocked]);
 
   const handleChangeWorkspaceMode = useCallback(
     (next: LayerWorkspaceMode) => {
@@ -384,22 +387,38 @@ export function LayerPsWorkspace({
         return;
       }
 
-      // ── 历史撤销 / 重做 ──
+      // ── 历史撤销 / 重做（仅在跟随最新 HEAD 时允许，防止只读检视历史修订时误改 HEAD） ──
+      const isViewingHistory = Boolean(
+        (ctrl.viewedRevId && ctrl.state?.revId === ctrl.viewedRevId) ||
+        (ctrl.state?.headRevId && ctrl.state?.revId && ctrl.state.revId !== ctrl.state.headRevId),
+      );
+      if (isViewingHistory) return;
       const revisions = ctrl.state?.revisions ?? [];
-      const curRevIdx = ctrl.state?.revId ? revisions.findIndex((r) => r.revId === ctrl.state?.revId) : -1;
+      const { undoRevId, redoRevId } = resolveRevisionHistoryTargets(
+        revisions,
+        ctrl.state?.revId ?? null,
+        ctrl.redoRevStack ?? [],
+      );
       if (matchesDecomposeKeybinding(e, "decompose.undo")) {
         e.preventDefault();
+        if (stageActionsRef.current?.undoPolygonPoint()) {
+          return;
+        }
         if (ctrl.maskStrokes.length > 0) {
           ctrl.undoMaskStroke();
-        } else if (curRevIdx >= 0 && curRevIdx < revisions.length - 1) {
-          void ctrl.checkout(revisions[curRevIdx + 1]!.revId);
+        } else if (undoRevId) {
+          if (ctrl.undoRevision) void ctrl.undoRevision();
+          else void ctrl.checkout(undoRevId);
         }
         return;
       }
       if (matchesDecomposeKeybinding(e, "decompose.redo")) {
         e.preventDefault();
-        if (curRevIdx > 0) {
-          void ctrl.checkout(revisions[curRevIdx - 1]!.revId);
+        if ((ctrl.redoMaskStrokes?.length ?? 0) > 0 && ctrl.redoMaskStroke) {
+          ctrl.redoMaskStroke();
+        } else if (redoRevId) {
+          if (ctrl.redoRevision) void ctrl.redoRevision();
+          else void ctrl.checkout(redoRevId);
         }
       }
     };

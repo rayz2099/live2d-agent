@@ -11,6 +11,7 @@ import { Chat, type ChatHandle } from "./chat";
 import { ChatController } from "./chat-model";
 import type { DecomposeStateView } from "./decompose-api";
 import { useDecomposeController } from "./decompose-controller";
+import { LayerPsWorkspace } from "./layer-ps-workspace";
 
 const win = new Window({ url: "http://localhost/projects/sess-autorefresh" });
 const globals = {
@@ -373,5 +374,103 @@ describe("拆图图层面板后台修订自动刷新回归测试", () => {
     const jobRes = await pRoutes["/api/sessions/:id/decompose/pipeline/jobs/:jobId"]!.GET!(jobReq);
     expect(jobRes.status).toBe(200);
     expect(jobRes.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  test("只读态与 AI 运行态切换历史修订立即切换图层且不被自动刷新弹回，切回最新后恢复自动跟随", async () => {
+    let headRev = "rev-0004";
+    const requestedUrls: string[] = [];
+    const rev5Layers: DecomposeStateView["layers"] = [
+      ...REV4_STATE.layers,
+      {
+        lyid: 4,
+        name: "后发",
+        kind: "layer",
+        hidden: false,
+        opacity: 1,
+        blendMode: "normal",
+        clipping: false,
+        left: 150,
+        top: 60,
+        width: 600,
+        height: 520,
+        variantRole: "base",
+      },
+    ];
+    const buildRevList = (head: string): DecomposeStateView["revisions"] => {
+      const list: DecomposeStateView["revisions"] = [
+        { revId: "rev-0001", parentRevId: null, createdAt: "2026-12-31T01:00:00Z", summary: "init from PNG" },
+        { revId: "rev-0004", parentRevId: "rev-0001", createdAt: "2026-12-31T01:04:00Z", summary: "拆出眼部与头发" },
+      ];
+      if (head === "rev-0005") {
+        list.push({ revId: "rev-0005", parentRevId: "rev-0004", createdAt: "2026-12-31T01:05:00Z", summary: "补全后发" });
+      }
+      return list;
+    };
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.includes("/images")) {
+        return new Response(JSON.stringify({ images: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      const u = new URL(url, "http://localhost");
+      const reqRev = u.searchParams.get("rev");
+      const targetRev = reqRev || headRev;
+      const layers = targetRev === "rev-0001" ? REV1_STATE.layers : targetRev === "rev-0005" ? rev5Layers : REV4_STATE.layers;
+      const body: DecomposeStateView = {
+        ...REV4_STATE,
+        revId: targetRev,
+        headRevId: headRev,
+        revisions: buildRevList(headRev),
+        layers,
+        isFlatSingleLayer: layers.length <= 1,
+      };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+
+    let refreshHandle: (() => Promise<void>) | null = null;
+    function RevSwitchHarness({ locked }: { locked: boolean }) {
+      const ctrl = useDecomposeController("sess-autorefresh", { active: true });
+      refreshHandle = ctrl.refresh;
+      return <LayerPsWorkspace ctrl={ctrl} agentLocked={locked} onBackToEditor={() => {}} onAttach={() => {}} />;
+    }
+
+    const view = render(<RevSwitchHarness locked={false} />);
+    await waitFor(() => expect(view.getByText("前发")).toBeTruthy());
+    const select = view.getByLabelText("切换修订版本") as HTMLSelectElement;
+    expect(select.disabled).toBe(false);
+    expect(select.value).toBe("rev-0004");
+
+    // 1) 在只读态切到历史修订 rev-0001：图层立即切换为 rev-0001 内容且无 POST checkout
+    fireEvent.change(select, { target: { value: "rev-0001" } });
+    await waitFor(() => {
+      expect((view.getByLabelText("切换修订版本") as HTMLSelectElement).value).toBe("rev-0001");
+      expect(view.queryByText("前发")).toBeNull();
+      expect(view.getByText("原画底图")).toBeTruthy();
+    });
+    expect(requestedUrls.some((u) => u.includes("/checkout"))).toBe(false);
+    expect(view.getByTestId("ps-back-to-head-rev")).toBeTruthy();
+
+    // 2) 进入 AI 运行态且后台推进到 rev-0005 并触发自动刷新：必须保持停留在 rev-0001，同时下拉选项更新出 rev-0005
+    view.rerender(<RevSwitchHarness locked={true} />);
+    headRev = "rev-0005";
+    await act(async () => {
+      await refreshHandle?.();
+    });
+    await waitFor(() => {
+      const sel = view.getByLabelText("切换修订版本") as HTMLSelectElement;
+      expect(sel.disabled).toBe(false);
+      expect(sel.value).toBe("rev-0001");
+      expect(Array.from(sel.options).some((o) => o.value === "rev-0005")).toBe(true);
+      expect(view.queryByText("后发")).toBeNull();
+    });
+
+    // 3) 用户切回最新修订 rev-0005：立即显示后发图层，并恢复自动跟随最新 HEAD
+    fireEvent.change(view.getByLabelText("切换修订版本"), { target: { value: "rev-0005" } });
+    await waitFor(() => {
+      expect((view.getByLabelText("切换修订版本") as HTMLSelectElement).value).toBe("rev-0005");
+      expect(view.getByText("后发")).toBeTruthy();
+      expect(view.queryByTestId("ps-back-to-head-rev")).toBeNull();
+    });
   });
 });

@@ -22,6 +22,10 @@ import {
   BRUSH_RADII,
   MASK_TOOLS,
   MODE_TABS,
+  getBrushToolVisual,
+  normalizeRect,
+  pointsToSvgPath,
+  type DraftStroke,
   type StageBackdrop,
 } from "./decompose-stage-helpers";
 import {
@@ -422,6 +426,7 @@ export function LayerStageFooter({
   maskStrokes,
   rsi,
   poseStress,
+  statusNote,
   workspaceMode,
   agentLocked = false,
   onHide,
@@ -437,6 +442,7 @@ export function LayerStageFooter({
   maskStrokes: MaskStroke[];
   rsi: DecomposeRsiSummary | null;
   poseStress: DecomposePoseStressSummary | null;
+  statusNote?: string | null;
   workspaceMode?: LayerWorkspaceMode;
   agentLocked?: boolean;
   onHide?(): void;
@@ -485,6 +491,11 @@ export function LayerStageFooter({
       {maskStrokes.length > 0 && (
         <span>
           选区 <b>{maskStrokes.length} 笔</b>
+        </span>
+      )}
+      {statusNote && (
+        <span data-testid="ps-stage-status-note" className="min-w-0 truncate text-primary-ink" title={statusNote}>
+          {statusNote}
         </span>
       )}
       <div className="flex-1" />
@@ -582,5 +593,141 @@ export function LayerPsShortcutsModal({ onClose }: { onClose(): void }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** 拆图画布 SVG 选区/笔迹/多边形与实时笔刷光标渲染层（独立拆出以保持 decompose-stage.tsx <= 1000 行）。 */
+export function DecomposeMaskOverlayContent({
+  maskStrokes,
+  polygonPts,
+  polygonClosed,
+  draft,
+  showBrushCursor,
+  cursorPt,
+  maskTool,
+  brushRadius,
+}: {
+  maskStrokes: MaskStroke[];
+  polygonPts: Array<[number, number]>;
+  polygonClosed: boolean;
+  draft: DraftStroke | null;
+  showBrushCursor: boolean;
+  cursorPt: [number, number] | null;
+  maskTool: DecomposeMaskTool;
+  brushRadius: number;
+}) {
+  return (
+    <>
+      {maskStrokes.map((st, idx) => {
+        const isErase = st.mode === "erase";
+        if (st.shape === "rect") {
+          const [rx, ry, rw, rh] = st.points;
+          return (
+            <rect
+              key={idx}
+              x={rx}
+              y={ry}
+              width={rw}
+              height={rh}
+              fill={isErase ? "rgba(6, 182, 212, 0.28)" : "rgba(244, 63, 94, 0.30)"}
+              stroke={isErase ? "rgba(6, 182, 212, 0.9)" : "rgba(244, 63, 94, 0.92)"}
+              strokeWidth={2}
+              vectorEffect="non-scaling-stroke"
+            />
+          );
+        }
+        return (
+          <path
+            key={idx}
+            d={pointsToSvgPath(st.points)}
+            fill="none"
+            stroke={isErase ? "rgba(6, 182, 212, 0.45)" : "rgba(244, 63, 94, 0.45)"}
+            strokeWidth={(st.radius ?? 20) * 2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        );
+      })}
+
+      {polygonPts.length > 0 && (
+        <g data-testid="decompose-polygon-overlay">
+          {polygonClosed ? (
+            <polygon
+              points={polygonPts.map(([x, y]) => `${x},${y}`).join(" ")}
+              fill="rgba(56, 189, 248, 0.25)"
+              stroke="rgba(56, 189, 248, 0.95)"
+              strokeWidth={2}
+              vectorEffect="non-scaling-stroke"
+            />
+          ) : (
+            <polyline
+              points={polygonPts.map(([x, y]) => `${x},${y}`).join(" ")}
+              fill="none"
+              stroke="rgba(56, 189, 248, 0.95)"
+              strokeDasharray="6 4"
+              strokeWidth={2}
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          {!polygonClosed &&
+            polygonPts.map(([vx, vy], idx) => (
+              <circle
+                key={`${vx}:${vy}:${idx}`}
+                cx={vx}
+                cy={vy}
+                r={idx === 0 ? 5 : 3}
+                fill={idx === 0 ? "#38bdf8" : "#fff"}
+                stroke="#0f172a"
+                strokeWidth={1}
+              />
+            ))}
+        </g>
+      )}
+
+      {draft &&
+        (draft.tool === "rect" ? (
+          (() => {
+            const [rx, ry, rw, rh] = normalizeRect(draft.points);
+            return (
+              <rect
+                x={rx}
+                y={ry}
+                width={rw}
+                height={rh}
+                fill="rgba(244, 63, 94, 0.25)"
+                stroke="rgba(244, 63, 94, 0.95)"
+                strokeDasharray="6 4"
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+              />
+            );
+          })()
+        ) : (
+          <path
+            data-testid="decompose-draft-brush"
+            d={pointsToSvgPath(draft.points)}
+            fill="none"
+            stroke={getBrushToolVisual(draft.maskTool).stroke}
+            strokeWidth={draft.radius * 2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+
+      {showBrushCursor && cursorPt && (
+        <circle
+          data-testid="decompose-brush-cursor"
+          cx={cursorPt[0]}
+          cy={cursorPt[1]}
+          r={brushRadius}
+          fill={getBrushToolVisual(maskTool).cursorFill}
+          stroke={getBrushToolVisual(maskTool).cursorStroke}
+          strokeWidth={1.5}
+          strokeDasharray={maskTool === "eraser" ? "4 3" : undefined}
+          vectorEffect="non-scaling-stroke"
+          className="pointer-events-none"
+        />
+      )}
+    </>
   );
 }

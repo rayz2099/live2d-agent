@@ -211,6 +211,8 @@ export interface DecomposeStateView {
   initialized: boolean;
   canvas: { width: number; height: number } | null;
   revId: string | null;
+  /** 服务端最新 HEAD 修订号；只读查看历史修订时与 revId 不同。 */
+  headRevId?: string | null;
   revisions: DecomposeRevisionItem[];
   layers: DecomposeLayerItem[];
   isFlatSingleLayer: boolean;
@@ -483,12 +485,14 @@ function sessionBase(sessionId: string): string {
   return `/api/sessions/${encId}/decompose`;
 }
 
-/** 拉取当前会话的编辑态 PSD、候选批次与最新 RSI 摘要。 */
+/** 拉取当前会话的编辑态 PSD、候选批次与最新 RSI 摘要；传入 revId 时只读查看指定历史修订。 */
 export async function fetchDecomposeState(
   sessionId: string,
   signal?: AbortSignal,
+  revId?: string,
 ): Promise<DecomposeStateView> {
-  const url = sessionBase(sessionId);
+  const base = sessionBase(sessionId);
+  const url = revId ? `${base}?rev=${encodeURIComponent(revId)}` : base;
   // 禁用浏览器与 Electron HTTP 缓存，避免后台修订推进后重复命中旧 revId。
   const raw = await decomposeRequest<unknown>(url, { signal, cache: "no-store" });
   return assertStateView(raw);

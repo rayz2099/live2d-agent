@@ -267,6 +267,54 @@ describe("拆图清理 HTTP 路由端到端", () => {
         }),
       );
       expect(healRes.status).toBe(200);
+
+      // 验证完整「画笔擦除 -> Undo(checkout parent) -> Redo(checkout child)」修订闭环
+      const beforeErase = await svc.inspect();
+      const prevRevId = beforeErase.revId!;
+      const brushEraseRes = await routes["/api/sessions/:id/decompose/cleanup/erase"].POST(
+        makeReq("http://localhost/e-brush", { id: meta.id }, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetLyid: 1,
+            maskStrokes: [{ mode: "add", shape: "brush", points: [20, 20, 24, 24], radius: 3 }],
+            featherPx: 1,
+          }),
+        }),
+      );
+      expect(brushEraseRes.status).toBe(200);
+      const brushJson = (await brushEraseRes.json()) as { changed: boolean; revId: string; state: { revId: string; revisions: Array<{ revId: string; parentRevId: string | null }> } };
+      expect(brushJson.changed).toBe(true);
+      const erasedRevId = brushJson.revId;
+      expect(brushJson.state.revisions.find((r) => r.revId === erasedRevId)?.parentRevId).toBe(prevRevId);
+
+      // Undo: checkout parentRevId
+      const undoRes = await routes["/api/sessions/:id/decompose/checkout"].POST(
+        makeReq("http://localhost/undo", { id: meta.id }, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ revId: prevRevId }),
+        }),
+      );
+      expect(undoRes.status).toBe(200);
+      const undoJson = (await undoRes.json()) as { revId: string; state: { revId: string; headRevId: string; revisions: Array<{ revId: string; parentRevId: string | null }> } };
+      expect(undoJson.revId).toBe(prevRevId);
+      expect(undoJson.state.headRevId).toBe(prevRevId);
+      // 不可变历史中 erasedRevId 仍保留且 parentRevId === prevRevId，支撑无损重做
+      expect(undoJson.state.revisions.some((r) => r.revId === erasedRevId && r.parentRevId === prevRevId)).toBe(true);
+
+      // Redo: checkout erasedRevId
+      const redoRes = await routes["/api/sessions/:id/decompose/checkout"].POST(
+        makeReq("http://localhost/redo", { id: meta.id }, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ revId: erasedRevId }),
+        }),
+      );
+      expect(redoRes.status).toBe(200);
+      const redoJson = (await redoRes.json()) as { revId: string; state: { headRevId: string } };
+      expect(redoJson.revId).toBe(erasedRevId);
+      expect(redoJson.state.headRevId).toBe(erasedRevId);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

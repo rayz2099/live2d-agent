@@ -121,6 +121,8 @@ export interface DecomposeStateView {
   initialized: boolean;
   canvas: { width: number; height: number } | null;
   revId: string | null;
+  /** 当前文档最新 HEAD 修订号；只读查看历史修订时与 revId 不同。 */
+  headRevId?: string | null;
   revisions: DecomposeRevisionItem[];
   layers: DecomposeLayerItem[];
   isFlatSingleLayer: boolean;

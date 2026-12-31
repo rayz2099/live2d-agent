@@ -361,7 +361,7 @@ export function decomposeRoutes(deps: DecomposeRoutesDeps) {
     "/api/sessions/:id/decompose": {
       GET: wrap(async (req) => {
         const svc = await getService(req.params.id!);
-        const state = await svc.inspect();
+        const state = await svc.inspect(new URL(req.url).searchParams.get("rev")?.trim() || undefined);
         return Response.json(state, { headers: { "Cache-Control": "no-store" } });
       }),
     },
@@ -728,10 +728,10 @@ export function decomposeRoutes(deps: DecomposeRoutesDeps) {
           throw new BadDecomposeReq(`非法图层预览文件名: ${fileParam}（期望 <lyid>.png）`);
         }
         const lyid = Number(match[1]);
-        const fullParam = new URL(req.url).searchParams.get("full");
-        const fullCanvas = fullParam === "1" || fullParam === "true";
+        const sp = new URL(req.url).searchParams;
+        const fullCanvas = sp.get("full") === "1" || sp.get("full") === "true";
         const svc = await getService(sid);
-        const png = await svc.readLayerPng(lyid, fullCanvas);
+        const png = await svc.readLayerPng(lyid, fullCanvas, sp.get("rev")?.trim() || undefined);
         const body = new Uint8Array(png);
         const headers = {
           "Content-Type": "image/png",

@@ -52,6 +52,7 @@ function makeMockController(overrides?: Partial<DecomposeController>): {
     cleared: number;
     undoneStrokes: number;
     checkouts: string[];
+    inspectedRevs: Array<string | null>;
     selected: Array<number | null>;
     ops: unknown[];
   };
@@ -65,6 +66,7 @@ function makeMockController(overrides?: Partial<DecomposeController>): {
     cleared: 0,
     undoneStrokes: 0,
     checkouts: [] as string[],
+    inspectedRevs: [] as Array<string | null>,
     selected: [] as Array<number | null>,
     ops: [] as unknown[],
   };
@@ -98,6 +100,7 @@ function makeMockController(overrides?: Partial<DecomposeController>): {
     engine: "live2d-editor",
     rigStrategy: undefined,
     state,
+    viewedRevId: null,
     loading: false,
     busyAction: null,
     busy: false,
@@ -128,6 +131,7 @@ function makeMockController(overrides?: Partial<DecomposeController>): {
     clearMaskStrokes: () => { calls.cleared += 1; },
     setPreviewCandidate: () => {},
     refresh: async () => {},
+    inspectRevision: async (revId) => { calls.inspectedRevs.push(revId); return state; },
     init: async () => state,
     applyOp: async (op) => { calls.ops.push(op); return state; },
     checkout: async (revId) => { calls.checkouts.push(revId); return state; },
@@ -791,5 +795,54 @@ describe("PS-style Layer UI & ModelPicker reasoning switcher", () => {
     expect(view.queryByLabelText("隐藏顶栏")).toBeNull();
     expect(view.queryByLabelText("隐藏/恢复全部工具栏 (Tab)")).toBeNull();
     expect(view.queryByLabelText("隐藏工具栏")).toBeNull();
+  });
+
+  test("修订下拉框在只读态与 AI 运行态均可切换只读查看历史修订，混合模式/不透明度在只读态带提示且编辑态可顺畅修改", () => {
+    const { ctrl, calls } = makeMockController();
+    const view = render(
+      <LayerPsWorkspace ctrl={ctrl} onBackToEditor={() => {}} onAttach={() => {}} />,
+    );
+
+    // 1) 默认只读态：修订下拉框不被禁用，切换只读预览历史修订且不触发 checkout 写入
+    const revSelect = view.getByLabelText("切换修订版本") as HTMLSelectElement;
+    expect(revSelect.disabled).toBe(false);
+    fireEvent.change(revSelect, { target: { value: "rev-0001" } });
+    expect(calls.inspectedRevs).toEqual(["rev-0001"]);
+    expect(calls.checkouts.length).toBe(0);
+
+    // 只读态下混合模式与不透明度被禁用且带有清晰提示
+    const blendSelect = view.getByLabelText("图层混合模式") as HTMLSelectElement;
+    const opacitySlider = view.getByLabelText("图层不透明度") as HTMLInputElement;
+    expect(blendSelect.disabled).toBe(true);
+    expect(opacitySlider.disabled).toBe(true);
+    expect(blendSelect.title).toContain("切换到顶部「编辑」模式后可修改");
+    expect(opacitySlider.title).toContain("切换到顶部「编辑」模式后可修改");
+
+    // 2) 切换到编辑态：混合模式与拖动不透明度立即生效
+    fireEvent.click(view.getByTestId("ps-mode-edit"));
+    expect(blendSelect.disabled).toBe(false);
+    expect(opacitySlider.disabled).toBe(false);
+
+    fireEvent.change(blendSelect, { target: { value: "multiply" } });
+    expect(calls.ops[0]).toEqual([{ op: "set_layer_props", lyid: 1, blendMode: "multiply" }]);
+
+    // 拖拽不透明度滑块：pointerDown -> 多次 change 不中断 -> pointerUp 一次提交
+    fireEvent.pointerDown(opacitySlider);
+    fireEvent.change(opacitySlider, { target: { value: "65" } });
+    fireEvent.change(opacitySlider, { target: { value: "40" } });
+    expect(calls.ops.length).toBe(1);
+    fireEvent.pointerUp(opacitySlider);
+    expect(calls.ops[1]).toEqual([{ op: "set_layer_props", lyid: 1, opacity: 0.4 }]);
+
+    // 3) AI 运行加锁态：修订下拉框仍保持可用，切历史不触发写入
+    view.rerender(
+      <LayerPsWorkspace ctrl={ctrl} agentLocked onBackToEditor={() => {}} onAttach={() => {}} />,
+    );
+    const lockedRevSelect = view.getByLabelText("切换修订版本") as HTMLSelectElement;
+    expect(lockedRevSelect.disabled).toBe(false);
+    fireEvent.change(lockedRevSelect, { target: { value: "rev-0001" } });
+    expect(calls.inspectedRevs).toEqual(["rev-0001", "rev-0001"]);
+    expect(calls.checkouts.length).toBe(0);
+    expect((view.getByLabelText("图层混合模式") as HTMLSelectElement).title).toContain("AI 运行期间已锁定");
   });
 });

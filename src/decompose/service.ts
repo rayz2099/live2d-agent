@@ -371,8 +371,8 @@ export class DecomposeService {
     return this.images.extractCropDataUrl(imageId, validCrop);
   }
 
-  /** 读取当前拆图与编辑态 PSD 完整只读视图。 */
-  async inspect(): Promise<DecomposeStateView> {
+  /** 读取当前拆图与编辑态 PSD 完整只读视图；传入 revId 时只读查看指定历史修订且不改动 HEAD。 */
+  async inspect(revId?: string): Promise<DecomposeStateView> {
     const state = await this.readState();
     const initialized = await this.psdDoc.exists();
     const accNames = Object.keys(this.accelerators).sort();
@@ -390,6 +390,7 @@ export class DecomposeService {
         initialized: false,
         canvas: null,
         revId: null,
+        headRevId: null,
         revisions: [],
         layers: [],
         isFlatSingleLayer: isFlat,
@@ -407,6 +408,7 @@ export class DecomposeService {
     }
 
     const head = await this.psdDoc.getHead();
+    const target = revId && revId !== head.revId ? await this.psdDoc.getRevision(revId) : head;
     const allRevs = await this.psdDoc.listRevisions();
     const revisions: DecomposeRevisionItem[] = allRevs.map((r) => ({
       revId: r.revId,
@@ -418,11 +420,12 @@ export class DecomposeService {
       sessionId: this.sessionId,
       engine: this.engine,
       initialized: true,
-      canvas: head.manifest.canvas,
-      revId: head.revId,
+      canvas: target.manifest.canvas,
+      revId: target.revId,
+      headRevId: head.revId,
       revisions,
-      layers: head.manifest.nodes.map((node) => toLayerItem(node, this.sessionId)),
-      isFlatSingleLayer: countLeafNodes(head.manifest.nodes) <= 1,
+      layers: target.manifest.nodes.map((node) => toLayerItem(node, this.sessionId)),
+      isFlatSingleLayer: countLeafNodes(target.manifest.nodes) <= 1,
       hasSourceAsset: true,
       plan: state.plan,
       batches,
@@ -957,15 +960,15 @@ export class DecomposeService {
     return { ...res, revId: head.revId };
   }
 
-  /** 读取单层紧致裁剪或全画布对齐的直通 Alpha PNG。 */
-  async readLayerPng(lyid: number, fullCanvas = false): Promise<Buffer> {
+  /** 读取单层紧致裁剪或全画布对齐的直通 Alpha PNG；支持按 revId 读取历史修订。 */
+  async readLayerPng(lyid: number, fullCanvas = false, revId?: string): Promise<Buffer> {
     await this.requireInitialized();
-    const head = await this.psdDoc.getHead();
-    const node = this.requireLeafNode(head.manifest, lyid, "预览图层");
-    const rgba = await this.psdDoc.loadLayerRgba(node.lyid, head.revId);
+    const rev = revId ? await this.psdDoc.getRevision(revId) : await this.psdDoc.getHead();
+    const node = this.requireLeafNode(rev.manifest, lyid, "预览图层");
+    const rgba = await this.psdDoc.loadLayerRgba(node.lyid, rev.revId);
     if (!fullCanvas) return rgbaBufferToPng(rgba);
-    const cw = head.manifest.canvas.width;
-    const ch = head.manifest.canvas.height;
+    const cw = rev.manifest.canvas.width;
+    const ch = rev.manifest.canvas.height;
     const full: RgbaBuffer = { width: cw, height: ch, data: new Uint8ClampedArray(cw * ch * 4) };
     blitRgbaInto(full, rgba, node.left, node.top);
     return rgbaBufferToPng(full);

@@ -2,8 +2,9 @@
  * 拆图画布纯几何与常量辅助函数（独立拆分以保持 decompose-stage.tsx <= 1000 行）。
  */
 import type { CSSProperties } from "react";
-import { decomposeLayerTrimmedImageUrl, type DecomposeLayerItem } from "./decompose-api";
-import type { DecomposeMaskTool, DecomposeStageMode, FlatDecomposeLayer } from "./decompose-controller";
+import { decomposeLayerTrimmedImageUrl, type DecomposeLayerItem, type DecomposeRect, type MaskStroke } from "./decompose-api";
+import { computeMaskStrokesBounds, type FlatDecomposeLayer } from "./decompose-controller-helpers";
+import type { DecomposeMaskTool, DecomposeStageMode } from "./decompose-controller";
 import type { CanvasBox } from "./layer-context-overlay";
 
 export interface LiveRenderLayer {
@@ -108,8 +109,48 @@ export interface StageView {
 
 export interface DraftStroke {
   tool: "rect" | "brush";
+  maskTool: DecomposeMaskTool;
   points: number[];
   radius: number;
+}
+
+/** 按当前笔刷类工具区分草稿轨迹与光标圈颜色，避免橡皮擦/还原刷/选区笔视觉混淆。 */
+export function getBrushToolVisual(tool: DecomposeMaskTool): { stroke: string; cursorStroke: string; cursorFill: string } {
+  if (tool === "eraser") {
+    return {
+      stroke: "rgba(239, 68, 68, 0.55)",
+      cursorStroke: "rgba(239, 68, 68, 0.95)",
+      cursorFill: "rgba(239, 68, 68, 0.12)",
+    };
+  }
+  if (tool === "restore") {
+    return {
+      stroke: "rgba(16, 185, 129, 0.55)",
+      cursorStroke: "rgba(16, 185, 129, 0.95)",
+      cursorFill: "rgba(16, 185, 129, 0.12)",
+    };
+  }
+  return {
+    stroke: "rgba(244, 63, 94, 0.50)",
+    cursorStroke: "rgba(244, 63, 94, 0.95)",
+    cursorFill: "rgba(244, 63, 94, 0.10)",
+  };
+}
+
+/** 统一解析「提取新层」的选区几何：兼容多边形、矩形与画笔涂抹选区，避免画笔选区发送空几何。 */
+export function resolveExtractSelectionGeometry(
+  polygonPts: Array<[number, number]>,
+  maskStrokes: MaskStroke[],
+  canvas: { width: number; height: number } | null,
+): { polygon?: Array<[number, number]>; regionRect?: DecomposeRect } {
+  if (polygonPts.length >= 3) return { polygon: polygonPts };
+  const bounds = computeMaskStrokesBounds(maskStrokes, canvas);
+  if (bounds) return { regionRect: bounds };
+  const firstRect = maskStrokes.find((s) => s.shape === "rect" && s.points.length >= 4)?.points;
+  if (firstRect) {
+    return { regionRect: { x: firstRect[0]!, y: firstRect[1]!, width: firstRect[2]!, height: firstRect[3]! } };
+  }
+  return {};
 }
 
 export type StageBackdrop = "checker" | "dark" | "white";
@@ -146,8 +187,10 @@ export function zoomStageAt(view: StageView, next: number, ax: number, ay: numbe
   return { scale, x: nx, y: ny, auto: false };
 }
 
+/** 单点点击补充 0.01px 线段使 round linecap 渲染出完整圆形笔迹，避免单击擦除/涂抹不可见。 */
 export function pointsToSvgPath(pts: number[]): string {
   if (pts.length < 2) return "";
+  if (pts.length === 2) return `M ${pts[0]} ${pts[1]} L ${pts[0]! + 0.01} ${pts[1]}`;
   let d = `M ${pts[0]} ${pts[1]}`;
   for (let i = 2; i + 1 < pts.length; i += 2) {
     d += ` L ${pts[i]} ${pts[i + 1]}`;

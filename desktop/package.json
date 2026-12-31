@@ -1,7 +1,7 @@
 {
   "name": "live2d-agent",
   "productName": "SekiLive",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "description": "Live2D & Spine AI-assisted 2D character rigging workbench desktop shell",
   "author": "live2d-agent contributors",
   "homepage": "https://live2d.linran.top",

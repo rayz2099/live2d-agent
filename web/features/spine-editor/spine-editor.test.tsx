@@ -463,13 +463,38 @@ describe("Spine-Editor 协同工作台与 13 工具契约", () => {
       expect(FakeSocket.all.length).toBe(1);
     });
 
-    // 验证纯中文标签且不挂载暗色覆写类名
+    // 验证纯中文标签、左上统一三段式「图层 | 骨骼 | 动画」且不挂载暗色覆写类名
     expect(document.documentElement.classList.contains("spine-editor-theme")).toBe(false);
     expect(view.container.firstElementChild?.classList.contains("spine-editor-theme")).toBe(false);
-    expect(view.getByRole("button", { name: "装配" })).toBeTruthy();
-    expect(view.getByRole("button", { name: "动画" })).toBeTruthy();
+    const layerTab = view.getByRole("tab", { name: "图层" });
+    const rigTab = view.getByRole("tab", { name: "骨骼" });
+    const animateTab = view.getByRole("tab", { name: "动画" });
+    expect(layerTab.getAttribute("aria-selected")).toBe("false");
+    expect(rigTab.getAttribute("aria-selected")).toBe("true");
+    expect(animateTab.getAttribute("aria-selected")).toBe("false");
+    expect(view.queryByRole("button", { name: "装配" })).toBeNull();
     expect(view.getByTestId("agent-chat-toggle").textContent).toContain("助手");
     expect(view.queryByText(/Setup|Animate/)).toBeNull();
+
+    // 验证左上三段式「图层 | 骨骼 | 动画」切换与 stageMode / uiStore.mode 同步
+    fireEvent.click(animateTab);
+    expect(uiStore.get().mode).toBe("animate");
+    expect(animateTab.getAttribute("aria-selected")).toBe("true");
+    expect(rigTab.getAttribute("aria-selected")).toBe("false");
+
+    fireEvent.click(layerTab);
+    expect(layerTab.getAttribute("aria-selected")).toBe("true");
+    expect(view.getByLabelText("Photoshop 风格图层面板")).toBeTruthy();
+
+    fireEvent.click(animateTab);
+    expect(uiStore.get().mode).toBe("animate");
+    expect(animateTab.getAttribute("aria-selected")).toBe("true");
+    expect(view.queryByLabelText("Photoshop 风格图层面板")).toBeNull();
+
+    fireEvent.click(rigTab);
+    expect(uiStore.get().mode).toBe("setup");
+    expect(rigTab.getAttribute("aria-selected")).toBe("true");
+    expect(animateTab.getAttribute("aria-selected")).toBe("false");
 
     // 默认折叠为右下角召唤胶囊，展示快捷键徽标且独立 fixed 右侧铺满悬浮、常驻挂载不断开 WS
     const editorEl = view.getByTestId("mock-editor-slot");

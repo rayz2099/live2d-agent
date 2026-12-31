@@ -49,7 +49,6 @@ export interface SpineWorkbenchHeaderProps {
   bridge: SpineEditorBridge | null;
   bridgeState: BridgeSnapshot;
   editorMode: "setup" | "animate";
-  animations: readonly unknown[];
   canUndo: boolean;
   canRedo: boolean;
   undoLabel?: string | null;
@@ -90,7 +89,6 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
     bridge,
     bridgeState,
     editorMode,
-    animations,
     canUndo,
     canRedo,
     undoLabel,
@@ -199,8 +197,8 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
 
           <div className="h-4 w-px bg-border" />
 
-          {/* 图层 ↔ 骨骼 工作阶段切换 */}
-          <div className="inline-flex h-7 items-center rounded-md border border-border bg-secondary p-0.5 text-xs" role="tablist" aria-label="工作模式">
+          {/* 图层 / 骨骼 / 动画 统一三段式工作模式切换 */}
+          <div className="inline-flex h-7 shrink-0 items-center rounded-md border border-border bg-secondary p-0.5 text-xs" role="tablist" aria-label="工作模式">
             <button
               type="button"
               role="tab"
@@ -219,16 +217,36 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
             <button
               type="button"
               role="tab"
-              aria-selected={bridgeState.stageMode === "editor"}
-              onClick={() => bridge?.setStageMode("editor")}
-              title={`骨骼绑定与动画 (${stageKeyLabel})`}
+              aria-selected={bridgeState.stageMode === "editor" && editorMode === "setup"}
+              onClick={() => {
+                bridge?.setStageMode("editor");
+                setMode("setup");
+              }}
+              title="骨骼装配与绑骨 (Tab)"
               className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium transition-colors ${
-                bridgeState.stageMode === "editor"
+                bridgeState.stageMode === "editor" && editorMode === "setup"
                   ? "bg-primary text-primary-foreground"
                   : "bg-transparent text-muted hover:text-foreground"
               }`}
             >
               骨骼
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={bridgeState.stageMode === "editor" && editorMode === "animate"}
+              onClick={() => {
+                bridge?.setStageMode("editor");
+                setMode("animate");
+              }}
+              title="骨骼动画与时间轴 (Tab)"
+              className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium transition-colors ${
+                bridgeState.stageMode === "editor" && editorMode === "animate"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-transparent text-muted hover:text-foreground"
+              }`}
+            >
+              动画
             </button>
           </div>
         </div>
@@ -236,30 +254,6 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
         {/* 中段：骨骼编辑器常用动作 */}
         {bridgeState.stageMode === "editor" && (
           <div className="hidden shrink-0 items-center gap-1 lg:flex xl:gap-1.5">
-            <div className="inline-flex h-7 items-center rounded-md border border-border bg-secondary p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setMode("setup")}
-                title="切换到装配模式 (Tab)"
-                className={`h-6 cursor-pointer rounded px-2 text-xs font-medium transition-colors ${
-                  editorMode === "setup" ? "bg-[#04724d] text-white" : "bg-transparent text-muted hover:text-foreground"
-                }`}
-              >
-                装配
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("animate")}
-                disabled={!animations.length}
-                title={animations.length ? "切换到动画模式 (Tab)" : "请先在时间轴新建至少 1 个动画"}
-                className={`h-6 cursor-pointer rounded px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                  editorMode === "animate" ? "bg-[#92400e] text-white" : "bg-transparent text-muted hover:text-foreground"
-                }`}
-              >
-                动画
-              </button>
-            </div>
-
             <button
               type="button"
               disabled={!canUndo}

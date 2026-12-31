@@ -27,7 +27,7 @@ import type { Attachment } from "./chat";
 import { DecomposeAcceleratorPane } from "./decompose-accelerator-pane";
 import { DecomposePipelinePane } from "./decompose-pipeline-pane";
 import { decomposeLayerTrimmedImageUrl, type DecomposeLayerItem } from "./decompose-api";
-import { type DecomposeController } from "./decompose-controller";
+import { resolveRevisionHistoryTargets, type DecomposeController } from "./decompose-controller";
 import { flattenLayersTopFirst } from "./decompose-stage-helpers";
 import { DecomposePanel } from "./decompose-panel";
 import {
@@ -138,8 +138,10 @@ export function LayerPsPanel({
   const [search, setSearch] = useState("");
   const [renamingLyid, setRenamingLyid] = useState<number | null>(null);
   const [renameText, setRenameText] = useState("");
+  const [draftOpacity, setDraftOpacity] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<LayerContextMenuState | null>(null);
   const localSoloSnapRef = useRef<Record<number, boolean> | null>(null);
+  const draggingOpacityRef = useRef(false);
   const { notice: copyNotice, copyLayerName } = useLayerCopyNotice();
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
@@ -172,25 +174,55 @@ export function LayerPsPanel({
   };
 
   const selectedLayer = useMemo(
-    () => layers.find((f) => f.item.lyid === ctrl.selectedLyid)?.item ?? null,
-    [layers, ctrl.selectedLyid],
+    () => allLayers.find((f) => f.item.lyid === ctrl.selectedLyid)?.item ?? null,
+    [allLayers, ctrl.selectedLyid],
   );
 
   const revisions = state?.revisions ?? [];
-  const curRevIdx = state?.revId ? revisions.findIndex((r) => r.revId === state.revId) : -1;
-  const canUndoRev = curRevIdx >= 0 && curRevIdx < revisions.length - 1;
-  const canRedoRev = curRevIdx > 0;
+  const headRevId = state?.headRevId ?? null;
+  const isViewingHistory = Boolean(
+    (ctrl.viewedRevId && state?.revId === ctrl.viewedRevId) ||
+    (headRevId && state?.revId && state.revId !== headRevId),
+  );
+  const { undoRevId, redoRevId } = useMemo(
+    () => resolveRevisionHistoryTargets(revisions, state?.revId ?? null, ctrl.redoRevStack ?? []),
+    [revisions, state?.revId, ctrl.redoRevStack],
+  );
+  const hasUndoStroke = ctrl.maskStrokes.length > 0;
+  const hasRedoStroke = (ctrl.redoMaskStrokes?.length ?? 0) > 0 && Boolean(ctrl.redoMaskStroke);
+  const canUndoAction = hasUndoStroke || Boolean(undoRevId);
+  const canRedoAction = hasRedoStroke || Boolean(redoRevId);
 
-  const writeDisabled = readOnly || agentLocked || ctrl.busy;
+  const writeDisabled = readOnly || agentLocked || ctrl.busy || isViewingHistory;
   const viewDisabled = !readOnly && (agentLocked || ctrl.busy);
   const exportDisabled = agentLocked || ctrl.busy;
   const writeDisabledReason = agentLocked
     ? "AI 运行期间已锁定"
     : readOnly
-      ? "只读模式（请切换至编辑）"
-      : ctrl.busy
-        ? "操作处理中"
-        : undefined;
+      ? "切换到顶部「编辑」模式后可修改"
+      : isViewingHistory
+        ? "正在只读预览历史修订，切回最新修订后可修改"
+        : ctrl.busy
+          ? "操作处理中"
+          : undefined;
+  const propsDisabledReason = writeDisabledReason ?? (!selectedLayer ? "请先选择一个图层" : undefined);
+
+  // 切换选中层、修订或写锁态变化时清空拖拽中的临时不透明度草稿。
+  useEffect(() => {
+    draggingOpacityRef.current = false;
+    setDraftOpacity(null);
+  }, [selectedLayer?.lyid, selectedLayer?.opacity, state?.revId, writeDisabled]);
+
+  const commitOpacity = useCallback(
+    (lyid: number, pct: number) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      void ctrl.applyOp(
+        [{ op: "set_layer_props", lyid, opacity: clamped / 100 }],
+        `调整不透明度 #${lyid}`,
+      );
+    },
+    [ctrl],
+  );
 
   // 锁态或修订切换后立即收起旧菜单，避免菜单项闭包持有过期写权限或旧节点状态。
   useEffect(() => {
@@ -362,20 +394,50 @@ export function LayerPsPanel({
           <div className="flex shrink-0 flex-nowrap items-center gap-0.5">
             <button
               type="button"
-              disabled={writeDisabled || !canUndoRev}
-              title={`撤销上一修订 (${formatPsKey("Ctrl+Z")})`}
+              disabled={writeDisabled || !canUndoAction}
+              title={
+                writeDisabledReason
+                  ?? (hasUndoStroke
+                    ? `撤销上一笔选区 (${formatPsKey("Ctrl+Z")})`
+                    : undoRevId
+                      ? `撤销至 ${undoRevId} (${formatPsKey("Ctrl+Z")})`
+                      : "当前已是初始修订")
+              }
               aria-label="撤销修订"
-              onClick={() => canUndoRev && void ctrl.checkout(revisions[curRevIdx + 1]!.revId)}
+              onClick={() => {
+                if (hasUndoStroke) {
+                  ctrl.undoMaskStroke();
+                  return;
+                }
+                if (!undoRevId) return;
+                if (ctrl.undoRevision) void ctrl.undoRevision();
+                else void ctrl.checkout(undoRevId);
+              }}
               className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900 disabled:opacity-35"
             >
               <Undo2 size={15} />
             </button>
             <button
               type="button"
-              disabled={writeDisabled || !canRedoRev}
-              title={`重做修订 (${formatPsKey("Ctrl+Shift+Z")})`}
+              disabled={writeDisabled || !canRedoAction}
+              title={
+                writeDisabledReason
+                  ?? (hasRedoStroke
+                    ? `重做上一笔选区 (${formatPsKey("Ctrl+Shift+Z")})`
+                    : redoRevId
+                      ? `重做至 ${redoRevId} (${formatPsKey("Ctrl+Shift+Z")})`
+                      : "没有可重做的修订")
+              }
               aria-label="重做修订"
-              onClick={() => canRedoRev && void ctrl.checkout(revisions[curRevIdx - 1]!.revId)}
+              onClick={() => {
+                if (hasRedoStroke && ctrl.redoMaskStroke) {
+                  ctrl.redoMaskStroke();
+                  return;
+                }
+                if (!redoRevId) return;
+                if (ctrl.redoRevision) void ctrl.redoRevision();
+                else void ctrl.checkout(redoRevId);
+              }}
               className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900 disabled:opacity-35"
             >
               <Redo2 size={15} />
@@ -408,11 +470,14 @@ export function LayerPsPanel({
           {revisions.length > 0 && (
             <select
               aria-label="切换修订版本"
-              title={revisions.find((r) => r.revId === state?.revId)?.summary ?? state?.revId ?? "切换修订版本"}
-              disabled={writeDisabled}
+              title={
+                isViewingHistory
+                  ? `正在只读预览历史修订 ${state?.revId ?? ""}（切换至最新修订 ${headRevId ?? ""} 恢复自动跟随）`
+                  : `${revisions.find((r) => r.revId === state?.revId)?.summary ?? state?.revId ?? "切换修订版本"}（可自由切换只读查看历史修订）`
+              }
               value={state?.revId ?? ""}
-              onChange={(e) => e.target.value && void ctrl.checkout(e.target.value)}
-              className="h-6 min-w-0 flex-1 rounded border border-border bg-surface px-1.5 font-mono text-[10px] text-foreground disabled:opacity-60"
+              onChange={(e) => e.target.value && void ctrl.inspectRevision(e.target.value)}
+              className="h-6 min-w-0 flex-1 rounded border border-border bg-surface px-1.5 font-mono text-[10px] text-foreground"
             >
               {revisions.map((r) => (
                 <option key={r.revId} value={r.revId}>
@@ -420,6 +485,17 @@ export function LayerPsPanel({
                 </option>
               ))}
             </select>
+          )}
+          {isViewingHistory && (
+            <button
+              type="button"
+              data-testid="ps-back-to-head-rev"
+              title={headRevId ? `返回最新修订 ${headRevId} 并恢复自动跟随` : "返回最新修订"}
+              onClick={() => void ctrl.inspectRevision(null)}
+              className="inline-flex h-5 shrink-0 items-center rounded border border-primary bg-primary-soft px-1.5 text-[9px] font-medium text-primary-ink hover:opacity-90"
+            >
+              最新
+            </button>
           )}
           {readOnly ? (
             <>
@@ -484,13 +560,14 @@ export function LayerPsPanel({
       <div className="flex items-center gap-2 border-b border-border bg-surface px-2.5 py-1.5 text-[10px]">
         <select
           aria-label="图层混合模式"
+          title={propsDisabledReason ?? "调整当前选中图层的混合模式"}
           disabled={writeDisabled || !selectedLayer}
           value={selectedLayer?.blendMode ?? "normal"}
           onChange={(e) =>
             selectedLayer &&
             void ctrl.applyOp([{ op: "set_layer_props", lyid: selectedLayer.lyid, blendMode: e.target.value as never }], `混合模式 ${e.target.value}`)
           }
-          className="h-6 w-[74px] shrink-0 rounded border border-border bg-background px-1.5 text-[10px] disabled:opacity-45"
+          className="h-6 w-[74px] shrink-0 rounded border border-border bg-background px-1.5 text-[10px] disabled:cursor-not-allowed disabled:opacity-45"
         >
           {BLEND_MODES.map(([id, label]) => (
             <option key={id} value={id}>
@@ -498,26 +575,44 @@ export function LayerPsPanel({
             </option>
           ))}
         </select>
-        <label className="flex min-w-0 flex-1 items-center gap-1.5 text-[10px] text-muted">
+        <label
+          title={propsDisabledReason ?? "拖动调整当前选中图层的不透明度"}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-[10px] text-muted"
+        >
           <span className="shrink-0 whitespace-nowrap">不透明</span>
           <input
             type="range"
             aria-label="图层不透明度"
+            title={propsDisabledReason ?? "拖动调整当前选中图层的不透明度"}
             min={0}
             max={100}
             disabled={writeDisabled || !selectedLayer}
-            value={Math.round((selectedLayer?.opacity ?? 1) * 100)}
-            onChange={(e) =>
-              selectedLayer &&
-              void ctrl.applyOp(
-                [{ op: "set_layer_props", lyid: selectedLayer.lyid, opacity: Number(e.target.value) / 100 }],
-                `调整不透明度 #${selectedLayer.lyid}`,
-              )
-            }
-            className="w-full min-w-[48px] flex-1 accent-primary"
+            value={draftOpacity ?? Math.round((selectedLayer?.opacity ?? 1) * 100)}
+            onPointerDown={() => {
+              draggingOpacityRef.current = true;
+            }}
+            onChange={(e) => {
+              const pct = Number(e.target.value);
+              setDraftOpacity(pct);
+              if (!draggingOpacityRef.current && selectedLayer) {
+                commitOpacity(selectedLayer.lyid, pct);
+              }
+            }}
+            onPointerUp={() => {
+              if (!draggingOpacityRef.current) return;
+              draggingOpacityRef.current = false;
+              if (selectedLayer && draftOpacity !== null) {
+                commitOpacity(selectedLayer.lyid, draftOpacity);
+              }
+            }}
+            onPointerCancel={() => {
+              draggingOpacityRef.current = false;
+              setDraftOpacity(null);
+            }}
+            className="w-full min-w-[48px] flex-1 accent-primary disabled:cursor-not-allowed"
           />
           <span className="w-8 shrink-0 text-right font-mono tabular-nums text-foreground">
-            {Math.round((selectedLayer?.opacity ?? 1) * 100)}%
+            {draftOpacity ?? Math.round((selectedLayer?.opacity ?? 1) * 100)}%
           </span>
         </label>
       </div>

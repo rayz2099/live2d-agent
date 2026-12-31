@@ -73,9 +73,34 @@ import {
   type SessionImageItem,
 } from "./decompose-api";
 
-export type DecomposeStageMode = "composite" | "diff" | "checker" | "contact" | "layer" | "pose-stress";
-export type DecomposeMaskTool = "none" | "rect" | "polygon" | "wand" | "brush" | "eraser" | "restore";
-export type DecomposeBackdrop = "checker" | "dark" | "white" | "green";
+import {
+  computeMaskStrokesBounds,
+  findDecomposeLayer,
+  flattenDecomposeLayers,
+  pickDefaultLyid,
+  resolveRevisionHistoryTargets,
+  type DecomposeBackdrop,
+  type DecomposeController,
+  type DecomposeMaskTool,
+  type DecomposePreviewCandidate,
+  type DecomposeStageMode,
+  type FlatDecomposeLayer,
+  type UseDecomposeOptions,
+} from "./decompose-controller-helpers";
+export {
+  computeMaskStrokesBounds,
+  findDecomposeLayer,
+  flattenDecomposeLayers,
+  pickDefaultLyid,
+  resolveRevisionHistoryTargets,
+  type DecomposeBackdrop,
+  type DecomposeController,
+  type DecomposeMaskTool,
+  type DecomposePreviewCandidate,
+  type DecomposeStageMode,
+  type FlatDecomposeLayer,
+  type UseDecomposeOptions,
+};
 
 const PREFLIGHT_READINESS_LABEL: Record<DecomposePreflightReadiness, string> = {
   ready: "就绪",
@@ -83,184 +108,8 @@ const PREFLIGHT_READINESS_LABEL: Record<DecomposePreflightReadiness, string> = {
   high_risk: "高风险",
 };
 
-export interface DecomposePreviewCandidate {
-  batchId: string;
-  candidateIndex: number;
-  previewUrl: string;
-  label: string;
-}
-
-export interface UseDecomposeOptions {
-  /** 仅在拆图页签激活时自动拉取接口，避免未打开拆图时产生多余请求。 */
-  active?: boolean;
-  /** 同步分层 PSD 到绑定引擎成功后通知外层工作台刷新工程快照。 */
-  onPublished?: () => void | Promise<void>;
-  /** 上传源素材并初始化编辑态 PSD 成功后通知外层更新 PSD 同步可用状态。 */
-  onInitialized?: () => void;
-  /** 当前会话所属建模引擎（未传入时在状态加载后回读 state.engine）。 */
-  engine?: RigEngine;
-  /** 会话当前激活的建模策略，供预检与策略条同步展示。 */
-  rigStrategy?: RigStrategyId;
-  /** 在拆图面板切换建模策略并持久化成功后回写外层工程状态。 */
-  onRigStrategyChanged?: (next?: RigStrategyId) => void;
-}
-
-export interface FlatDecomposeLayer {
-  item: DecomposeLayerItem;
-  depth: number;
-  parentLyid: number | null;
-}
-
-/** 将嵌套 PSD 图层树展开为带缩进深度的扁平列表，便于选择器与遮挡层勾选复用。 */
-export function flattenDecomposeLayers(
-  layers: DecomposeLayerItem[],
-  depth = 0,
-  parentLyid: number | null = null,
-): FlatDecomposeLayer[] {
-  const out: FlatDecomposeLayer[] = [];
-  for (const item of layers) {
-    out.push({ item, depth, parentLyid });
-    if (item.children && item.children.length > 0) {
-      const nested = flattenDecomposeLayers(item.children, depth + 1, item.lyid);
-      for (const child of nested) out.push(child);
-    }
-  }
-  return out;
-}
-
-/** 按稳定正整数 lyid 在递归图层树中查找节点。 */
-export function findDecomposeLayer(
-  layers: DecomposeLayerItem[],
-  lyid: number | null,
-): DecomposeLayerItem | null {
-  if (lyid === null) return null;
-  for (const item of layers) {
-    if (item.lyid === lyid) return item;
-    if (item.children && item.children.length > 0) {
-      const found = findDecomposeLayer(item.children, lyid);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-/** 默认优先选中首个叶子图层，避免新开会话时操作面板停留在空选择态。 */
-export function pickDefaultLyid(layers: DecomposeLayerItem[]): number | null {
-  const flat = flattenDecomposeLayers(layers);
-  const firstLeaf = flat.find((entry) => entry.item.kind === "layer");
-  if (firstLeaf) return firstLeaf.item.lyid;
-  return flat[0]?.item.lyid ?? null;
-}
-
-/** 从画布上绘制的矩形/画笔选区计算紧致 ROI 像素包围盒，用于一键填入变体生成区域。 */
-export function computeMaskStrokesBounds(
-  strokes: MaskStroke[],
-  canvas: { width: number; height: number } | null,
-): DecomposeRect | null {
-  if (!strokes.length || !canvas) return null;
-  let minX = Number.POSITIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-
-  for (const st of strokes) {
-    if (st.mode === "erase") continue;
-    if (st.shape === "rect" && st.points.length >= 4) {
-      const [rx, ry, rw, rh] = st.points;
-      minX = Math.min(minX, rx!);
-      minY = Math.min(minY, ry!);
-      maxX = Math.max(maxX, rx! + rw!);
-      maxY = Math.max(maxY, ry! + rh!);
-    } else if (st.shape === "brush") {
-      const rad = st.radius ?? 20;
-      for (let i = 0; i + 1 < st.points.length; i += 2) {
-        const px = st.points[i]!;
-        const py = st.points[i + 1]!;
-        minX = Math.min(minX, px - rad);
-        minY = Math.min(minY, py - rad);
-        maxX = Math.max(maxX, px + rad);
-        maxY = Math.max(maxY, py + rad);
-      }
-    }
-  }
-
-  if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
-  const x = Math.max(0, Math.floor(minX));
-  const y = Math.max(0, Math.floor(minY));
-  const right = Math.min(canvas.width, Math.ceil(maxX));
-  const bottom = Math.min(canvas.height, Math.ceil(maxY));
-  const width = right - x;
-  const height = bottom - y;
-  if (width <= 0 || height <= 0) return null;
-  return { x, y, width, height };
-}
-
 function errorMessageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-export interface DecomposeController {
-  sessionId: string | null;
-  engine: RigEngine | null;
-  rigStrategy: RigStrategyId | undefined;
-  state: DecomposeStateView | null;
-  loading: boolean;
-  busyAction: string | null;
-  busy: boolean;
-  error: string | null;
-  statusNote: string | null;
-  selectedLyid: number | null;
-  hoveredLyid: number | null;
-  stageMode: DecomposeStageMode;
-  maskTool: DecomposeMaskTool;
-  brushRadius: number;
-  maskStrokes: MaskStroke[];
-  referenceImages: SessionImageItem[];
-  previewCandidate: DecomposePreviewCandidate | null;
-  acceleratorsHealth: AcceleratorHealthStatus[];
-  healthLoading: boolean;
-  activeAccelJob: AcceleratorJobView | null;
-  latestCleanupInspect: DecomposeCleanupInspectResult | null;
-  clearError(): void;
-  clearStatus(): void;
-  setRigStrategy(next?: RigStrategyId): void;
-  setSelectedLyid(lyid: number | null): void;
-  setHoveredLyid(lyid: number | null): void;
-  setStageMode(mode: DecomposeStageMode): void;
-  setMaskTool(tool: DecomposeMaskTool): void;
-  setBrushRadius(radius: number): void;
-  addMaskStroke(stroke: MaskStroke): void;
-  undoMaskStroke(): void;
-  clearMaskStrokes(): void;
-  setPreviewCandidate(cand: DecomposePreviewCandidate | null): void;
-  refresh(): Promise<void>;
-  init(file?: File): Promise<DecomposeStateView | null>;
-  applyOp(opOrOps: DecomposePsdOp | DecomposePsdOp[], summary: string): Promise<DecomposeStateView | null>;
-  checkout(revId: string): Promise<DecomposeStateView | null>;
-  peel(input: DecomposePeelInput): Promise<DecomposeBatch | null>;
-  inpaint(input: DecomposeInpaintInput): Promise<DecomposeBatch | null>;
-  variant(input: DecomposeVariantInput): Promise<DecomposeBatch | null>;
-  accelerate(input: DecomposeAccelerateInput): Promise<DecomposeStateView | null>;
-  refreshAcceleratorsHealth(): Promise<AcceleratorHealthStatus[]>;
-  startAccelerateJob(input: DecomposeAccelerateInput): Promise<AcceleratorJobView | null>;
-  cancelAccelerateJob(jobId: string): Promise<AcceleratorJobView | null>;
-  reassignMask(input: DecomposeReassignMaskInput): Promise<DecomposeStateView | null>;
-  regenerateLayer(input: DecomposeRegenerateLayerInput): Promise<DecomposeStateView | null>;
-  applyBatch(input: DecomposeApplyInput): Promise<DecomposeStateView | null>;
-  verifyRsi(): Promise<DecomposeRsiSummary | null>;
-  runPreflight(input?: DecomposePreflightInput): Promise<DecomposePreflightSummary | null>;
-  extractChromaKey(input?: DecomposeChromaKeyInput): Promise<DecomposeChromaKeyResult | null>;
-  polishSeam(input: DecomposeSeamPolishInput): Promise<DecomposeStateView | null>;
-  runPoseStressRsi(input?: DecomposePoseStressInput): Promise<DecomposePoseStressSummary | null>;
-  inspectArtifacts(input: DecomposeCleanupInspectInput): Promise<DecomposeCleanupInspectResult | null>;
-  eraseRegion(input: DecomposeCleanupEraseInput): Promise<DecomposeCleanupEditResponse | null>;
-  restoreSource(input: DecomposeCleanupRestoreInput): Promise<DecomposeCleanupEditResponse | null>;
-  defringeEdge(input: DecomposeCleanupDefringeInput): Promise<DecomposeCleanupEditResponse | null>;
-  healPatch(input: DecomposeCleanupHealInput): Promise<{ revId: string; filledPixels: number; state: DecomposeStateView } | null>;
-  smartInpaint(input: SmartInpaintRequest): Promise<SmartInpaintResponse | null>;
-  batchSplit(input: BatchSplitRequest): Promise<BatchSplitResponse | null>;
-  publish(): Promise<DecomposePublishResult | null>;
-  downloadPsd(): void;
 }
 
 /**
@@ -273,6 +122,7 @@ export function useDecomposeController(
 ): DecomposeController {
   const active = options?.active ?? true;
   const [state, setState] = useState<DecomposeStateView | null>(null);
+  const [viewedRevId, setViewedRevId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -283,6 +133,8 @@ export function useDecomposeController(
   const [maskTool, setMaskTool] = useState<DecomposeMaskTool>("none");
   const [brushRadius, setBrushRadius] = useState(24);
   const [maskStrokes, setMaskStrokes] = useState<MaskStroke[]>([]);
+  const [redoMaskStrokes, setRedoMaskStrokes] = useState<MaskStroke[]>([]);
+  const [redoRevStack, setRedoRevStack] = useState<string[]>([]);
   const [referenceImages, setReferenceImages] = useState<SessionImageItem[]>([]);
   const [previewCandidate, setPreviewCandidate] = useState<DecomposePreviewCandidate | null>(null);
   const [rigStrategyState, setRigStrategyState] = useState<RigStrategyId | undefined>(options?.rigStrategy);
@@ -307,6 +159,10 @@ export function useDecomposeController(
   strokesRef.current = maskStrokes;
   const stateRef = useRef(state);
   stateRef.current = state;
+  const viewedRevIdRef = useRef<string | null>(viewedRevId);
+  viewedRevIdRef.current = viewedRevId;
+  const redoRevStackRef = useRef<string[]>(redoRevStack);
+  redoRevStackRef.current = redoRevStack;
 
   const hasPropStrategy = Boolean(options && "rigStrategy" in options);
   useEffect(() => {
@@ -315,8 +171,18 @@ export function useDecomposeController(
     }
   }, [hasPropStrategy, options?.rigStrategy]);
 
-  /** 应用最新服务端状态并保持 lyid 选择合法，避免已删除图层悬空引用。 */
-  const commitState = useCallback((next: DecomposeStateView) => {
+  /** 应用最新服务端状态并保持 lyid 选择合法；非 undo/redo 导致的 HEAD 推进自动清空 redo 栈。 */
+  const commitState = useCallback((next: DecomposeStateView, opts?: { preserveRedoStack?: boolean }) => {
+    const prevHead = stateRef.current?.headRevId ?? stateRef.current?.revId ?? null;
+    const nextHead = next.headRevId ?? next.revId ?? null;
+    if (!opts?.preserveRedoStack && prevHead && nextHead && prevHead !== nextHead && redoRevStackRef.current.length > 0) {
+      redoRevStackRef.current = [];
+      setRedoRevStack([]);
+    }
+    if (next.headRevId && next.revId === next.headRevId && viewedRevIdRef.current !== null) {
+      viewedRevIdRef.current = null;
+      setViewedRevId(null);
+    }
     setState(next);
     if (next.activeAccelJob) {
       setActiveAccelJob(next.activeAccelJob);
@@ -346,6 +212,8 @@ export function useDecomposeController(
     refreshAbortRef.current = null;
     stopAccelPoll();
     setState(null);
+    viewedRevIdRef.current = null;
+    setViewedRevId(null);
     setLoading(false);
     setBusyAction(null);
     setError(null);
@@ -355,6 +223,9 @@ export function useDecomposeController(
     setStageMode("composite");
     setMaskTool("none");
     setMaskStrokes([]);
+    setRedoMaskStrokes([]);
+    redoRevStackRef.current = [];
+    setRedoRevStack([]);
     setReferenceImages([]);
     setPreviewCandidate(null);
     setAcceleratorsHealth([]);
@@ -383,7 +254,7 @@ export function useDecomposeController(
     setError(null);
 
     const [stateRes, imagesRes] = await Promise.allSettled([
-      fetchDecomposeState(sessionId, abortCtrl.signal),
+      fetchDecomposeState(sessionId, abortCtrl.signal, viewedRevIdRef.current ?? undefined),
       fetchSessionImages(sessionId, abortCtrl.signal),
     ]);
     if (abortCtrl.signal.aborted || gen !== genRef.current) return;
@@ -466,10 +337,41 @@ export function useDecomposeController(
     [runAction, sessionId, commitState],
   );
 
+  /** 只读拉取指定历史修订快照（不写 HEAD、不受写锁限制）；切回最新修订时恢复自动跟随。 */
+  const inspectRevision = useCallback(async (revId: string | null) => {
+    if (!sessionId) return null;
+    const headRev = stateRef.current?.headRevId ?? (viewedRevIdRef.current === null ? stateRef.current?.revId : null);
+    const targetRev = !revId || (headRev && revId === headRev) ? null : revId;
+    const prevViewed = viewedRevIdRef.current;
+    viewedRevIdRef.current = targetRev;
+    setViewedRevId(targetRev);
+    refreshAbortRef.current?.abort();
+    const abortCtrl = new AbortController();
+    refreshAbortRef.current = abortCtrl;
+    const gen = genRef.current;
+    setError(null);
+    try {
+      const next = await fetchDecomposeState(sessionId, abortCtrl.signal, targetRev ?? undefined);
+      if (abortCtrl.signal.aborted || gen !== genRef.current) return null;
+      commitState(next);
+      setPreviewCandidate(null);
+      return next;
+    } catch (err) {
+      if (!abortCtrl.signal.aborted && gen === genRef.current) {
+        viewedRevIdRef.current = prevViewed;
+        setViewedRevId(prevViewed);
+        setError(`读取修订失败：${errorMessageOf(err)}`);
+      }
+      return null;
+    }
+  }, [sessionId, commitState]);
+
   const checkout = useCallback(
     async (revId: string) => {
       return runAction("checkout", async () => {
         const res = await checkoutDecomposeRevision(sessionId!, revId);
+        viewedRevIdRef.current = null;
+        setViewedRevId(null);
         commitState(res.state);
         setPreviewCandidate(null);
         setStatusNote(`已切换到修订 ${res.revId}`);
@@ -478,6 +380,48 @@ export function useDecomposeController(
     },
     [runAction, sessionId, commitState],
   );
+
+  /** 按修订 DAG 的 parentRevId 回退 HEAD，并记录原修订号以支撑精确多步重做。 */
+  const undoRevision = useCallback(async () => {
+    const cur = stateRef.current;
+    if (!cur?.revId) return null;
+    const { undoRevId } = resolveRevisionHistoryTargets(cur.revisions, cur.revId, redoRevStackRef.current);
+    if (!undoRevId) return null;
+    const fromRevId = cur.revId;
+    return runAction("checkout", async () => {
+      const res = await checkoutDecomposeRevision(sessionId!, undoRevId);
+      viewedRevIdRef.current = null;
+      setViewedRevId(null);
+      const nextStack = [...redoRevStackRef.current.filter((id) => id !== fromRevId), fromRevId];
+      redoRevStackRef.current = nextStack;
+      setRedoRevStack(nextStack);
+      commitState(res.state, { preserveRedoStack: true });
+      setPreviewCandidate(null);
+      setStatusNote(`已撤销至修订 ${res.revId}`);
+      return res.state;
+    });
+  }, [runAction, sessionId, commitState]);
+
+  /** 沿 redo 栈（或最新直接子修订）前进 HEAD，恢复刚撤销的编辑修订。 */
+  const redoRevision = useCallback(async () => {
+    const cur = stateRef.current;
+    if (!cur?.revId) return null;
+    const { redoRevId } = resolveRevisionHistoryTargets(cur.revisions, cur.revId, redoRevStackRef.current);
+    if (!redoRevId) return null;
+    return runAction("checkout", async () => {
+      const res = await checkoutDecomposeRevision(sessionId!, redoRevId);
+      viewedRevIdRef.current = null;
+      setViewedRevId(null);
+      const idx = redoRevStackRef.current.lastIndexOf(redoRevId);
+      const nextStack = idx >= 0 ? redoRevStackRef.current.slice(0, idx) : [];
+      redoRevStackRef.current = nextStack;
+      setRedoRevStack(nextStack);
+      commitState(res.state, { preserveRedoStack: true });
+      setPreviewCandidate(null);
+      setStatusNote(`已重做至修订 ${res.revId}`);
+      return res.state;
+    });
+  }, [runAction, sessionId, commitState]);
 
   const peel = useCallback(
     async (input: DecomposePeelInput) => {
@@ -855,14 +799,30 @@ export function useDecomposeController(
 
   const addMaskStroke = useCallback((stroke: MaskStroke) => {
     setMaskStrokes((prev) => [...prev, stroke]);
+    setRedoMaskStrokes((prev) => (prev.length === 0 ? prev : []));
   }, []);
 
   const undoMaskStroke = useCallback(() => {
-    setMaskStrokes((prev) => prev.slice(0, -1));
+    setMaskStrokes((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1]!;
+      setRedoMaskStrokes((r) => [...r, last]);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const redoMaskStroke = useCallback(() => {
+    setRedoMaskStrokes((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1]!;
+      setMaskStrokes((m) => [...m, last]);
+      return prev.slice(0, -1);
+    });
   }, []);
 
   const clearMaskStrokes = useCallback(() => {
-    setMaskStrokes([]);
+    setMaskStrokes((prev) => (prev.length === 0 ? prev : []));
+    setRedoMaskStrokes((prev) => (prev.length === 0 ? prev : []));
   }, []);
 
   /** 统一智能补图：auto 按面积与生图配置自动决定纹理延拓或生成式补底并一步提交。 */
@@ -903,6 +863,10 @@ export function useDecomposeController(
 
   const clearError = useCallback(() => setError(null), []);
   const clearStatus = useCallback(() => setStatusNote(null), []);
+  const reportError = useCallback((message: string) => {
+    setError(message);
+    setStatusNote(null);
+  }, []);
   /** 同步拆图控制器与外层工程的当前建模策略，确保后续预检立即按新策略阈值执行。 */
   const setRigStrategy = useCallback((next?: RigStrategyId) => {
     setRigStrategyState(next);
@@ -918,6 +882,7 @@ export function useDecomposeController(
         : options?.engine) ?? null,
     rigStrategy: rigStrategyState,
     state,
+    viewedRevId,
     loading,
     busyAction,
     busy: loading || busyAction !== null,
@@ -929,6 +894,8 @@ export function useDecomposeController(
     maskTool,
     brushRadius,
     maskStrokes,
+    redoMaskStrokes,
+    redoRevStack,
     referenceImages,
     previewCandidate,
     acceleratorsHealth,
@@ -937,6 +904,7 @@ export function useDecomposeController(
     latestCleanupInspect,
     clearError,
     clearStatus,
+    reportError,
     setRigStrategy,
     setSelectedLyid,
     setHoveredLyid,
@@ -945,12 +913,16 @@ export function useDecomposeController(
     setBrushRadius,
     addMaskStroke,
     undoMaskStroke,
+    redoMaskStroke,
     clearMaskStrokes,
     setPreviewCandidate,
     refresh,
+    inspectRevision,
     init,
     applyOp,
     checkout,
+    undoRevision,
+    redoRevision,
     peel,
     inpaint,
     variant,

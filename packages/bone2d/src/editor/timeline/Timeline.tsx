@@ -494,9 +494,6 @@ export function Timeline() {
           <span>
             <b>Setup</b> mode · switch to Animate to pose and key
           </span>
-          <Button primary onClick={() => setMode('animate')}>
-            Animate
-          </Button>
         </div>
       )}
       <div className="tl-body" ref={bodyRef}>

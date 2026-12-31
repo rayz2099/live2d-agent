@@ -2,7 +2,7 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [Homepage](https://live2d.linran.top) | [Releases](https://github.com/rayz2099/live2d-agent/releases)
 
-> Latest release: **`v0.0.9`** · Git repository name remains `live2d-agent`.
+> Latest release: **`v0.0.10`** · Git repository name remains `live2d-agent`.
 
 **AI-assisted 2D character rigging and animation workbench** — available as a lightweight **desktop app** (macOS Apple Silicon & Windows x64) and a **self-hosted multi-user web server**. Combines an interactive **Live2D editor**, an interactive **Spine skeletal editor**, progressive layer decomposition & cleanup, multi-format alpha video export, and a standard `/mcp` external Agent gateway in pure TypeScript (zero JVM dependency).
 
@@ -89,7 +89,7 @@ just pack-desktop-mac
 ```
 
 - **Automated Releases (GitHub Actions)**:
-  - Pushing a `v*` tag (e.g. `v0.0.9`) triggers [`.github/workflows/release.yml`](./.github/workflows/release.yml) to build and publish **macOS arm64** and **Windows x64** Lite App installers with `SHA256SUMS.txt`.
+  - Pushing a `v*` tag (e.g. `v0.0.10`) triggers [`.github/workflows/release.yml`](./.github/workflows/release.yml) to build and publish **macOS arm64** and **Windows x64** Lite App installers with `SHA256SUMS.txt`.
   - Pushing an `env-v*` tag (e.g. `env-v1`) triggers [`.github/workflows/release-env.yml`](./.github/workflows/release-env.yml) to build and publish the standalone cross-platform runtime packs.
 
 ### Optional: Live2D Cubism Core (for Read-Only Runtime Preview)

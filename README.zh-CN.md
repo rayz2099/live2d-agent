@@ -2,7 +2,7 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [项目主页](https://live2d.linran.top) | [下载发布包](https://github.com/rayz2099/live2d-agent/releases)
 
-> 最新版本：**`v0.0.9`** · Git 仓库名保持 `live2d-agent`。
+> 最新版本：**`v0.0.10`** · Git 仓库名保持 `live2d-agent`。
 
 **面向画师与 2D 动画团队的 AI 协同 2D 角色建模工作台** —— 同时提供轻量化**桌面端安装包**（macOS Apple Silicon 与 Windows x64）以及**自托管多用户 Web 服务**。集成交互式 **Live2D 编辑器**、交互式 **Spine 骨骼编辑器**、渐进式拆图与清理、多格式透明通道视频导出，以及标准 `/mcp` 外部 Agent 网关，全链路纯 TypeScript（零 JVM 依赖）。
 
@@ -89,7 +89,7 @@ just pack-desktop-mac
 ```
 
 - **Tag 自动发版（GitHub Actions）**：
-  - 推送 `v*` 标签（如 `v0.0.9`）自动触发 [`.github/workflows/release.yml`](./.github/workflows/release.yml)，构建并发布 **macOS arm64** 与 **Windows x64** 轻量化安装包及 `SHA256SUMS.txt`。
+  - 推送 `v*` 标签（如 `v0.0.10`）自动触发 [`.github/workflows/release.yml`](./.github/workflows/release.yml)，构建并发布 **macOS arm64** 与 **Windows x64** 轻量化安装包及 `SHA256SUMS.txt`。
   - 推送 `env-v*` 标签（如 `env-v1`）自动触发 [`.github/workflows/release-env.yml`](./.github/workflows/release-env.yml)，构建并发布跨平台独立运行时环境包。
 
 ### 可选：本地安装 Live2D Cubism Core

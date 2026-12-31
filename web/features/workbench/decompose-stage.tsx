@@ -11,7 +11,7 @@ import {
   MODE_TABS,
   collectVisibleRenderLayers,
   normalizeRect,
-  pointsToSvgPath,
+  resolveExtractSelectionGeometry,
   resolveLayerBounds,
   zoomStageAt,
   type DraftStroke,
@@ -20,6 +20,7 @@ import {
 } from "./decompose-stage-helpers";
 import type { LayerChromeState, LayerWorkspaceMode } from "./layer-ps-hotkeys";
 import {
+  DecomposeMaskOverlayContent,
   LayerStageFooter,
   LayerStageTopBar,
   type LayerChromeToggleKey,
@@ -35,6 +36,7 @@ import {
 export interface DecomposeStageActions {
   zoom(act: "in" | "out" | "fit" | "100"): void;
   hasSelection(): boolean;
+  undoPolygonPoint(): boolean;
   closePolygon(): boolean;
   clearSelection(): void;
   eraseSelection(): Promise<void>;
@@ -119,10 +121,16 @@ export function DecomposeStage({
   const [imgError, setImgError] = useState("");
   const [naturalDims, setNaturalDims] = useState<{ w: number; h: number } | null>(null);
   const [draft, setDraft] = useState<DraftStroke | null>(null);
+  const [cursorPt, setCursorPt] = useState<[number, number] | null>(null);
   const missingSource = Boolean(state && !state.initialized && state.hasSourceAsset === false);
 
   const selectedLayer = state ? findDecomposeLayer(state.layers, selectedLyid) : null;
+  const selectedLeaf = selectedLayer?.kind === "layer" ? selectedLayer : null;
   const hoveredLayer = state ? findDecomposeLayer(state.layers, hoveredLyid) : null;
+  const isViewingHistory = Boolean(
+    (ctrl.viewedRevId && state?.revId === ctrl.viewedRevId) ||
+    (state?.headRevId && state?.revId && state.revId !== state.headRevId),
+  );
   const rsi = state?.latestRsi ?? null;
   const poseStress = state?.latestPoseStress ?? null;
   const canvasW = state?.canvas?.width ?? 0;
@@ -187,17 +195,22 @@ export function DecomposeStage({
 
   const stageW = isCanvasAligned ? canvasW : (naturalDims?.w ?? (canvasW || 1024));
   const stageH = isCanvasAligned ? canvasH : (naturalDims?.h ?? (canvasH || 1024));
-  const drawingEnabled = !readOnly && isCanvasAligned && maskTool !== "none" && !spacePanning;
+  const drawingEnabled = !readOnly && !isViewingHistory && isCanvasAligned && maskTool !== "none" && !spacePanning;
+  const drawingEnabledRef = useRef(drawingEnabled);
+  drawingEnabledRef.current = drawingEnabled;
+  const showBrushCursor = drawingEnabled && (maskTool === "brush" || maskTool === "eraser" || maskTool === "restore");
 
   useEffect(() => {
     setImgError("");
     setNaturalDims(null);
   }, [activeImageUrl]);
 
-  // 切离多边形套索或点被清空时重置闭合状态。
+  // 切离多边形套索时清理未闭合的 1-2 点残留，防止蓝色细线段滞留画布且无法 Esc 取消。
   useEffect(() => {
-    if (maskTool !== "polygon" && polygonPts.length < 3) {
+    if (maskTool !== "polygon" && polygonPts.length > 0 && polygonPts.length < 3) {
+      setPolygonPts([]);
       setPolygonClosed(false);
+      return;
     }
     if (polygonPts.length === 0 && polygonClosed) {
       setPolygonClosed(false);
@@ -209,7 +222,13 @@ export function DecomposeStage({
     if (!actionsRef) return;
     actionsRef.current = {
       zoom: (act) => zoomActRef.current(act),
-      hasSelection: () => maskStrokes.length > 0 || polygonPts.length >= 3,
+      hasSelection: () => maskStrokes.length > 0 || polygonPts.length > 0,
+      undoPolygonPoint: () => {
+        if (polygonPts.length === 0) return false;
+        setPolygonPts((prev) => prev.slice(0, -1));
+        setPolygonClosed(false);
+        return true;
+      },
       closePolygon: () => {
         if (polygonPts.length >= 3 && !polygonClosed) {
           setPolygonClosed(true);
@@ -223,20 +242,20 @@ export function DecomposeStage({
         setPolygonClosed(false);
       },
       eraseSelection: async () => {
-        if (!selectedLayer || !isCanvasAligned || busy) return;
+        if (!selectedLeaf || !isCanvasAligned || busy) return;
         if (polygonPts.length < 3 && maskStrokes.length === 0) return;
         await ctrl.eraseRegion({
-          targetLyid: selectedLayer.lyid,
+          targetLyid: selectedLeaf.lyid,
           ...(polygonPts.length >= 3 ? { polygon: polygonPts } : { maskStrokes }),
         });
         setPolygonPts([]);
         setPolygonClosed(false);
       },
       smartInpaintSelection: async () => {
-        if (!selectedLayer || !isCanvasAligned || busy) return;
+        if (!selectedLeaf || !isCanvasAligned || busy) return;
         if (polygonPts.length < 3 && maskStrokes.length === 0) return;
         await ctrl.smartInpaint({
-          targetLyid: selectedLayer.lyid,
+          targetLyid: selectedLeaf.lyid,
           mode: "auto",
           ...(polygonPts.length >= 3 ? { polygon: polygonPts } : { maskStrokes }),
         });
@@ -244,7 +263,7 @@ export function DecomposeStage({
         setPolygonClosed(false);
       },
       triggerExtractSelection: () => {
-        if (!selectedLayer || !isCanvasAligned || busy) return;
+        if (!selectedLeaf || !isCanvasAligned || busy) return;
         if (polygonPts.length < 3 && maskStrokes.length === 0) return;
         setExtractRequestTick((t) => t + 1);
       },
@@ -252,7 +271,7 @@ export function DecomposeStage({
     return () => {
       actionsRef.current = null;
     };
-  }, [actionsRef, ctrl, maskStrokes, polygonPts, polygonClosed, selectedLayer, isCanvasAligned, busy]);
+  }, [actionsRef, ctrl, maskStrokes, polygonPts, polygonClosed, selectedLeaf, isCanvasAligned, busy]);
 
   // 选中或悬停图层变化时同步更新屏幕坐标浮标，不重置画布缩放和平移。
   useEffect(() => {
@@ -316,7 +335,7 @@ export function DecomposeStage({
 
     const onDown = (e: PointerEvent) => {
       if (e.button > 1) return;
-      if (e.button === 0 && isCanvasAligned && maskToolRef.current !== "none" && !spacePanRef.current) return;
+      if (e.button === 0 && drawingEnabledRef.current) return;
       pan = {
         x: e.clientX - viewRef.current.x,
         y: e.clientY - viewRef.current.y,
@@ -457,6 +476,13 @@ export function DecomposeStage({
         </div>
       )}
 
+      {ctrl.error && (
+        <div role="alert" data-testid="ps-stage-error" className="flex shrink-0 items-center justify-between gap-2 border-b border-danger/30 bg-danger-soft px-3 py-1 text-[11px] text-danger">
+          <span className="truncate">{ctrl.error}</span>
+          <button type="button" aria-label="关闭错误提示" onClick={() => ctrl.clearError()} className="shrink-0 px-1 text-xs hover:opacity-75">×</button>
+        </div>
+      )}
+
       {!isCanvasAligned && maskTool !== "none" && (
         <div className="shrink-0 border-b border-warning/30 bg-warning-soft px-3 py-1 text-[11px] text-warning">
           当前视图与原画画布坐标不一致，请切换至「合成还原」或「单层检视」后再绘制选区。
@@ -588,22 +614,28 @@ export function DecomposeStage({
                     setPolygonPts((prev) => [...prev, [px, py]]);
                     return;
                   }
-                  if (maskTool === "wand") {
-                    if (selectedLyid !== null && !busy) {
-                      void ctrl.eraseRegion({ targetLyid: selectedLyid, magicWand: { seed: [px, py], tolerance: 28, contiguous: true } });
+                  if (maskTool === "wand" || maskTool === "eraser" || maskTool === "restore") {
+                    if (busy) return;
+                    if (!selectedLeaf) {
+                      ctrl.reportError?.("请先在右侧选择一个具体像素图层（非分组）再使用修图工具");
+                      return;
                     }
-                    return;
+                    if (maskTool === "wand") {
+                      void ctrl.eraseRegion({ targetLyid: selectedLeaf.lyid, magicWand: { seed: [px, py], tolerance: 28, contiguous: true } });
+                      return;
+                    }
                   }
                   drawPtrRef.current = e.pointerId;
                   e.currentTarget.setPointerCapture(e.pointerId);
                   const tool = maskTool === "rect" ? "rect" : "brush";
                   const initPts = tool === "rect" ? [px, py, px, py] : [px, py];
-                  setDraft({ tool, points: initPts, radius: brushRadius });
+                  setDraft({ tool, maskTool, points: initPts, radius: brushRadius });
                 }}
                 onPointerMove={(e) => {
+                  const [px, py] = toCanvasCoord(e.clientX, e.clientY);
+                  if (showBrushCursor) setCursorPt([px, py]);
                   if (drawPtrRef.current !== e.pointerId || !draft) return;
                   e.stopPropagation();
-                  const [px, py] = toCanvasCoord(e.clientX, e.clientY);
                   if (draft.tool === "rect") {
                     const nextPts = [draft.points[0]!, draft.points[1]!, px, py];
                     setDraft({ ...draft, points: nextPts });
@@ -615,6 +647,7 @@ export function DecomposeStage({
                   if (dx * dx + dy * dy < 4) return;
                   setDraft({ ...draft, points: [...draft.points, px, py] });
                 }}
+                onPointerLeave={() => setCursorPt(null)}
                 onPointerUp={(e) => {
                   if (drawPtrRef.current !== e.pointerId || !draft) return;
                   e.stopPropagation();
@@ -622,24 +655,36 @@ export function DecomposeStage({
                   if (draft.tool === "rect") {
                     const [rx, ry, rw, rh] = normalizeRect(draft.points);
                     if (rw >= 2 && rh >= 2) {
-                      const stroke: MaskStroke = { mode: "add", shape: "rect", points: [rx, ry, rw, rh] };
-                      ctrl.addMaskStroke(stroke);
+                      ctrl.addMaskStroke({ mode: "add", shape: "rect", points: [rx, ry, rw, rh] });
                     }
-                  } else {
-                    const stroke: MaskStroke = {
-                      mode: "add",
-                      shape: "brush",
-                      points: draft.points,
-                      radius: draft.radius,
-                    };
-                    if (maskTool === "eraser" && selectedLyid !== null) {
-                      void ctrl.eraseRegion({ targetLyid: selectedLyid, maskStrokes: [stroke], featherPx: 2 });
-                    } else if (maskTool === "restore" && selectedLyid !== null) {
-                      void ctrl.restoreSource({ targetLyid: selectedLyid, maskStrokes: [stroke], featherPx: 2 });
-                    } else {
-                      ctrl.addMaskStroke(stroke);
-                    }
+                    setDraft(null);
+                    return;
                   }
+                  const stroke: MaskStroke = {
+                    mode: "add",
+                    shape: "brush",
+                    points: draft.points,
+                    radius: draft.radius,
+                  };
+                  if (draft.maskTool === "eraser") {
+                    if (!selectedLeaf) {
+                      ctrl.reportError?.("请先在右侧选择一个具体像素图层（非分组）再使用橡皮擦");
+                      setDraft(null);
+                      return;
+                    }
+                    void ctrl.eraseRegion({ targetLyid: selectedLeaf.lyid, maskStrokes: [stroke], featherPx: 2 }).finally(() => setDraft(null));
+                    return;
+                  }
+                  if (draft.maskTool === "restore") {
+                    if (!selectedLeaf) {
+                      ctrl.reportError?.("请先在右侧选择一个具体像素图层（非分组）再使用原画还原刷");
+                      setDraft(null);
+                      return;
+                    }
+                    void ctrl.restoreSource({ targetLyid: selectedLeaf.lyid, maskStrokes: [stroke], featherPx: 2 }).finally(() => setDraft(null));
+                    return;
+                  }
+                  ctrl.addMaskStroke(stroke);
                   setDraft(null);
                 }}
                 onPointerCancel={() => {
@@ -679,86 +724,16 @@ export function DecomposeStage({
                   />
                 )}
 
-                {maskStrokes.map((st, idx) => {
-                  const isErase = st.mode === "erase";
-                  if (st.shape === "rect") {
-                    const [rx, ry, rw, rh] = st.points;
-                    return (
-                      <rect
-                        key={idx}
-                        x={rx}
-                        y={ry}
-                        width={rw}
-                        height={rh}
-                        fill={isErase ? "rgba(6, 182, 212, 0.28)" : "rgba(244, 63, 94, 0.30)"}
-                        stroke={isErase ? "rgba(6, 182, 212, 0.9)" : "rgba(244, 63, 94, 0.92)"}
-                        strokeWidth={2}
-                      />
-                    );
-                  }
-                  return (
-                    <path
-                      key={idx}
-                      d={pointsToSvgPath(st.points)}
-                      fill="none"
-                      stroke={isErase ? "rgba(6, 182, 212, 0.45)" : "rgba(244, 63, 94, 0.45)"}
-                      strokeWidth={(st.radius ?? 20) * 2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  );
-                })}
-
-                {polygonPts.length > 0 && (
-                  <g>
-                    <polygon
-                      points={polygonPts.map(([x, y]) => `${x},${y}`).join(" ")}
-                      fill={polygonClosed ? "rgba(56, 189, 248, 0.25)" : "rgba(56, 189, 248, 0.14)"}
-                      stroke="rgba(56, 189, 248, 0.95)"
-                      strokeDasharray={polygonClosed ? undefined : "6 4"}
-                      strokeWidth={2}
-                    />
-                    {!polygonClosed &&
-                      polygonPts.map(([vx, vy], idx) => (
-                        <circle
-                          key={`${vx}:${vy}:${idx}`}
-                          cx={vx}
-                          cy={vy}
-                          r={idx === 0 ? 5 : 3}
-                          fill={idx === 0 ? "#38bdf8" : "#fff"}
-                          stroke="#0f172a"
-                          strokeWidth={1}
-                        />
-                      ))}
-                  </g>
-                )}
-                {draft &&
-                  (draft.tool === "rect" ? (
-                    (() => {
-                      const [rx, ry, rw, rh] = normalizeRect(draft.points);
-                      return (
-                        <rect
-                          x={rx}
-                          y={ry}
-                          width={rw}
-                          height={rh}
-                          fill="rgba(244, 63, 94, 0.25)"
-                          stroke="rgba(244, 63, 94, 0.95)"
-                          strokeDasharray="6 4"
-                          strokeWidth={2}
-                        />
-                      );
-                    })()
-                  ) : (
-                    <path
-                      d={pointsToSvgPath(draft.points)}
-                      fill="none"
-                      stroke="rgba(244, 63, 94, 0.55)"
-                      strokeWidth={draft.radius * 2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  ))}
+                <DecomposeMaskOverlayContent
+                  maskStrokes={maskStrokes}
+                  polygonPts={polygonPts}
+                  polygonClosed={polygonClosed}
+                  draft={draft}
+                  showBrushCursor={showBrushCursor}
+                  cursorPt={cursorPt}
+                  maskTool={maskTool}
+                  brushRadius={brushRadius}
+                />
               </svg>
             )}
           </div>
@@ -869,16 +844,16 @@ export function DecomposeStage({
             {hoveredBounds.h}
           </div>
         )}
-        {!readOnly && selectedLayer && isCanvasAligned && (
+        {!readOnly && !isViewingHistory && selectedLeaf && isCanvasAligned && (
           <LayerSelectionBar
             strokeCount={maskStrokes.length}
             polygonCount={polygonPts.length}
-            targetLayerName={selectedLayer.name}
+            targetLayerName={selectedLeaf.name}
             busy={busy}
             extractRequestTick={extractRequestTick}
             onSmartInpaint={async (mode) => {
               await ctrl.smartInpaint({
-                targetLyid: selectedLayer.lyid,
+                targetLyid: selectedLeaf.lyid,
                 mode,
                 ...(polygonPts.length >= 3 ? { polygon: polygonPts } : { maskStrokes }),
               });
@@ -886,25 +861,17 @@ export function DecomposeStage({
               setPolygonClosed(false);
             }}
             onExtractLayer={async (name, autoSmartInpaint) => {
-              const firstRect = maskStrokes.find((s) => s.shape === "rect")?.points;
+              const geom = resolveExtractSelectionGeometry(polygonPts, maskStrokes, state?.canvas ?? null);
               await ctrl.batchSplit({
-                sourceLyid: selectedLayer.lyid,
-                items: [{
-                  name,
-                  ...(polygonPts.length >= 3
-                    ? { polygon: polygonPts }
-                    : firstRect
-                      ? { regionRect: { x: firstRect[0]!, y: firstRect[1]!, width: firstRect[2]!, height: firstRect[3]! } }
-                      : {}),
-                  autoSmartInpaint,
-                }],
+                sourceLyid: selectedLeaf.lyid,
+                items: [{ name, ...geom, autoSmartInpaint }],
               });
               setPolygonPts([]);
               setPolygonClosed(false);
             }}
             onErase={async () => {
               await ctrl.eraseRegion({
-                targetLyid: selectedLayer.lyid,
+                targetLyid: selectedLeaf.lyid,
                 ...(polygonPts.length >= 3 ? { polygon: polygonPts } : { maskStrokes }),
               });
               setPolygonPts([]);
@@ -912,7 +879,7 @@ export function DecomposeStage({
             }}
             onRestore={async () => {
               await ctrl.restoreSource({
-                targetLyid: selectedLayer.lyid,
+                targetLyid: selectedLeaf.lyid,
                 ...(polygonPts.length >= 3 ? { polygon: polygonPts } : { maskStrokes }),
               });
               setPolygonPts([]);
@@ -920,7 +887,7 @@ export function DecomposeStage({
             }}
             onDefringe={async () => {
               await ctrl.defringeEdge({
-                targetLyid: selectedLayer.lyid,
+                targetLyid: selectedLeaf.lyid,
                 ...(polygonPts.length >= 3 ? { polygon: polygonPts } : { maskStrokes }),
               });
               setPolygonPts([]);
@@ -948,6 +915,7 @@ export function DecomposeStage({
           maskStrokes={maskStrokes}
           rsi={rsi}
           poseStress={poseStress}
+          statusNote={ctrl.statusNote}
           workspaceMode={workspaceMode}
           agentLocked={agentLocked}
           onHide={onToggleChrome ? () => onToggleChrome("showStatusBar") : undefined}

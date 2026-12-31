@@ -531,7 +531,6 @@ export function SpineEditorWorkbench({ id, editorSlot }: { id: string; editorSlo
   );
 
   const displayName = projectMeta?.name || boneProject.name || id;
-  const animations = boneProject.skeleton.animations;
   const agentBusy = chatBusy || bridgeState.agentLock.locked;
 
   return (
@@ -554,7 +553,6 @@ export function SpineEditorWorkbench({ id, editorSlot }: { id: string; editorSlo
         bridge={bridge}
         bridgeState={bridgeState}
         editorMode={editorMode}
-        animations={animations}
         canUndo={canUndo}
         canRedo={canRedo}
         undoLabel={undoLabel}
