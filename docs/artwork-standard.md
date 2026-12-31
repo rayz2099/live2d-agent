@@ -1,6 +1,6 @@
 # Live2D / Spine 角色立绘与拆图源图规范（Artwork Standard）
 
-本文档面向画师与 AI 生图工作流，定义进入 `live2d-agent` 拆图与绑定管线前的立绘构图、姿态、关节遮挡、肌理与画布标准。高质量源图可消除 80% 以上的后期补画伪影、旋转撕裂与接缝黑边。
+本文档面向画师与 AI 生图工作流，定义进入 `sekilive` 拆图与绑定管线前的立绘构图、姿态、关节遮挡、肌理与画布标准。高质量源图可消除 80% 以上的后期补画伪影、旋转撕裂与接缝黑边。
 
 ---
 
@@ -135,7 +135,7 @@ cropped, touching border, arms pressed to body, crossed arms, extreme perspectiv
 
 ## 8. 行业四大建模策略与视角边界（Rig Strategies）
 
-`live2d-agent` 在建项与预检阶段支持以下 4 种显式建模策略（与 `src/rig-strategy/catalog.ts` 一一对应），避免用单张平面原画强行制作跨视角动作造成穿帮：
+`sekilive` 在建项与预检阶段支持以下 4 种显式建模策略（与 `src/rig-strategy/catalog.ts` 一一对应），避免用单张平面原画强行制作跨视角动作造成穿帮：
 
 | 策略 ID | 名称 | 推荐输入 | 对称预检阈值 (`passMin` / `warnMin`) | 视角边界与适用动作 |
 | --- | --- | --- | --- | --- |

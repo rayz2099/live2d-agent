@@ -99,7 +99,7 @@ export function mcpRoutes(deps: McpHttpDeps) {
       return rpcOk(id, {
         protocolVersion: PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "live2d-agent-mcp", version: APP_VERSION },
+        serverInfo: { name: "sekilive-mcp", version: APP_VERSION },
       });
     }
 

@@ -239,7 +239,7 @@ function downloadWithProgress(url, destFile, onProgress, redirectsLeft = 6) {
       url,
       {
         headers: {
-          "User-Agent": "live2d-agent-desktop",
+          "User-Agent": "sekilive-desktop",
           Accept: "application/octet-stream, */*",
         },
         timeout: 30000,

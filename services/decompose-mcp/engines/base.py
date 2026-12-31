@@ -1,7 +1,7 @@
 """拆图引擎核心契约与图像归一化工具。
 
 为何把宽高比校准、层序翻转与透明杂边清理下沉至此：
-1. live2d-agent 的 assertCompatibleCanvasScale 会拒绝宽高比偏差 >3% 的返回结果，而扩散模型
+1. sekilive 的 assertCompatibleCanvasScale 会拒绝宽高比偏差 >3% 的返回结果，而扩散模型
    按 16/32 倍数取整桶尺寸常产生 >3% 偏移，必须在输出端做预乘 Alpha 精确等比校准；
 2. Ming-Image 返回 [参考合图, Layer 1(前景)..Layer N(背景)]，PSD/PsdDocStore 要求底到顶顺序，
    统一在此处剥离参考合图并反转层序，避免调用方把背景盖在角色上方。
@@ -50,7 +50,7 @@ class EngineCapabilities:
     options_schema: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        """序列化为 camelCase JSON 契约，直接匹配 live2d-agent TypeScript 类型定义。"""
+        """序列化为 camelCase JSON 契约，直接匹配 sekilive TypeScript 类型定义。"""
         return {
             "id": self.id,
             "name": self.name,
@@ -84,7 +84,7 @@ class EngineRequest:
 
 @dataclass(frozen=True)
 class EngineResult:
-    """标准引擎输出，直接对应 live2d-agent MCP 载荷格式（layers 或 psd）。"""
+    """标准引擎输出，直接对应 sekilive MCP 载荷格式（layers 或 psd）。"""
 
     payload: dict[str, Any]
     metadata: dict[str, Any] = field(default_factory=dict)

@@ -102,7 +102,7 @@ if (cli.desktop) {
     const existing = lockRes.existing;
     const portHint = existing.port !== undefined ? `, port=${existing.port}` : "";
     console.error(
-      `[live2d-agent] 同一数据目录 (${cfg.dataDir}) 已有存活的桌面后端实例 (pid=${existing.pid}${portHint}, lock=${lockRes.lockPath})，拒绝重复启动。`,
+      `[sekilive] 同一数据目录 (${cfg.dataDir}) 已有存活的桌面后端实例 (pid=${existing.pid}${portHint}, lock=${lockRes.lockPath})，拒绝重复启动。`,
     );
     process.exit(1);
   }
@@ -209,7 +209,7 @@ const mcpUrl = `http://127.0.0.1:${listenPort}/mcp`;
 const lan = cfg.server.host === "127.0.0.1" ? [] : lanUrls(listenPort);
 const gitHash = resolveAppGitHash();
 
-log.info("live2d-agent 已启动", {
+log.info("sekilive 已启动", {
   version: APP_VERSION,
   gitHash,
   mode: desktopOpts.mode,

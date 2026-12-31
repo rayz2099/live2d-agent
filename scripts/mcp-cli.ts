@@ -99,7 +99,7 @@ export class StreamableMcpClient {
     const res = await this.rpc("initialize", {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "live2d-agent-mcp-cli", version: "1.0.0" },
+      clientInfo: { name: "sekilive-mcp-cli", version: "1.0.0" },
     });
     await this.notify("notifications/initialized");
     return res;

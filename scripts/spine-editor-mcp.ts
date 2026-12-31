@@ -101,7 +101,7 @@ export class StdioHttpMcpBridge {
     } catch (err) {
       if (!hasReplyId) return null;
       const msg = err instanceof Error ? err.message : String(err);
-      return makeRpcError(replyId, -32000, `连接本地 live2d-agent MCP 端点失败 (${this.url}): ${msg}`);
+      return makeRpcError(replyId, -32000, `连接本地 sekilive MCP 端点失败 (${this.url}): ${msg}`);
     }
 
     const returnedSid = res.headers.get("mcp-session-id");

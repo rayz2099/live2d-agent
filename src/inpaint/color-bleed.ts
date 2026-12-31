@@ -2,7 +2,7 @@ import type { RgbaImage } from "./image";
 
 /**
  * 边缘色彩外延（Color Bleed / Edge Extrusion）。
- * 算法原理与 live2d-agent-kit/scripts/AtlasAlpha.java 对齐：
+ * 算法原理与 sekilive-kit/scripts/AtlasAlpha.java 对齐：
  * 将不透明边缘像素（alpha > 0）的 RGB 向透明区域（alpha == 0）进行广度优先泛洪（BFS）。
  *
  * 核心价值：

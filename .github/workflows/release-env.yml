@@ -94,6 +94,6 @@ jobs:
           name: Live2D Agent Runtime Env Pack (${{ steps.ref.outputs.env_ref }})
           body: |
             Standalone runtime environment packs (`bun` + static `ffmpeg`/`ffprobe`) for Live2D Agent Lite App.
-            - macOS Apple Silicon: `live2d-agent-env-darwin-arm64-${{ steps.ref.outputs.env_ref }}.zip`
-            - Windows x64: `live2d-agent-env-win32-x64-${{ steps.ref.outputs.env_ref }}.zip`
+            - macOS Apple Silicon: `sekilive-env-darwin-arm64-${{ steps.ref.outputs.env_ref }}.zip`
+            - Windows x64: `sekilive-env-win32-x64-${{ steps.ref.outputs.env_ref }}.zip`
           files: env-assets/*

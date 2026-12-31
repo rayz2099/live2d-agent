@@ -1,15 +1,15 @@
 {
-  "name": "live2d-agent",
+  "name": "sekilive",
   "productName": "SekiLive",
   "version": "0.0.10",
   "description": "Live2D & Spine AI-assisted 2D character rigging workbench desktop shell",
-  "author": "live2d-agent contributors",
+  "author": "sekilive contributors",
   "homepage": "https://live2d.linran.top",
   "license": "AGPL-3.0-only",
   "private": true,
   "main": "main.cjs",
   "repository": {
     "type": "git",
-    "url": "https://github.com/rayz2099/live2d-agent"
+    "url": "https://github.com/rayz2099/sekilive"
   }
 }

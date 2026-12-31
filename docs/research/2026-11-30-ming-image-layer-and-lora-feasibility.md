@@ -139,7 +139,7 @@ PSD 与扁平图片最大的差异在于它是一棵**自带血缘关系（Linea
 
 因此工程上必须实行两段解耦：
 1. **训练前清洗（Pre-training Baking）**：将画师原稿中所有调色层、不支持的混合模式及静态上色剪贴蒙版，按所属独立动画部件**向下烘焙合并为纯 `Normal` 的独立 RGBA 图层**，确保训练样本满足 `Alpha-over(所有输出层) == 输入合成图`。
-2. **推理后装配（Post-decompose Rigging）**：拆层模型只需吐出干净的 `Normal` 部件（如独立出「眼白」「瞳孔」「高光」「口腔」「舌头」「刘海阴影」）；随后由 `live2d-agent` / `psd2live` 在自动绑定阶段根据图层语义自动重新挂载 `mask=眼白`、`blend_mode=Additive/Multiply`。
+2. **推理后装配（Post-decompose Rigging）**：拆层模型只需吐出干净的 `Normal` 部件（如独立出「眼白」「瞳孔」「高光」「口腔」「舌头」「刘海阴影」）；随后由 `sekilive` / `psd2live` 在自动绑定阶段根据图层语义自动重新挂载 `mask=眼白`、`blend_mode=Additive/Multiply`。
 
 ---
 
@@ -175,6 +175,6 @@ PSD 与扁平图片最大的差异在于它是一棵**自带血缘关系（Linea
 - 在**同一组 2 个留出测试 PSD** 上跑微调前后对比，验证是否真正降低画师返工耗时且未出现过拟合残影。
 - 若厚涂细节对清晰度要求极高，可并行测试 **路线 B**（原图可见区域精确抠图回贴 + LoRA 结果仅负责提供遮挡区域 Inpaint）。
 
-### Step 4：零侵入接入 `live2d-agent`（0.5 天）
+### Step 4：零侵入接入 `sekilive`（0.5 天）
 - 本项目 `src/decompose/mcp-accelerator.ts` 已抽象统一的 HTTP MCP 加速器协议（支持直接返回 `format: "layers"` 的 RGBA PNG 列表）。
 - 验证达标后，只需将 `Ming-Image-Design-Layer`（或其微调 LoRA 服务）通过 vLLM-Omni / SGLang 包装成第二个 MCP 节点挂载进 `config.yaml` 的 `decompose.accelerators`，即可与现有 `seethrough` 组成**两阶段协同拆层管线**，主链路代码无需重构。

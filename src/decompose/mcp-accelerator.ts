@@ -757,7 +757,7 @@ export class McpHttpDecomposeAccelerator implements DecomposeAcceleratorPort {
     const initParams = {
       protocolVersion: MCP_PROTOCOL_VERSION,
       capabilities: {},
-      clientInfo: { name: "live2d-agent-decompose", version: "1" },
+      clientInfo: { name: "sekilive-decompose", version: "1" },
     };
     await this.rpcCall("initialize", initParams, signal, timeoutLimitMs);
     const notifBody = { jsonrpc: "2.0", method: "notifications/initialized" };

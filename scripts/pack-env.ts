@@ -4,7 +4,7 @@ import { chmod, copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises
 import { join, resolve } from "node:path";
 
 /**
- * 独立构建平台运行时 Env Pack（live2d-agent-env-<os>-<arch>-<envRef>.zip）。
+ * 独立构建平台运行时 Env Pack（sekilive-env-<os>-<arch>-<envRef>.zip）。
  * 与 Lite App 彻底解耦：App 发版不重复打包 Bun / FFmpeg / Cubism Core，
  * 仅当运行时版本升级时才发布新的 env-v* 标签。
  */
@@ -39,7 +39,7 @@ async function downloadFile(url: string, dest: string): Promise<void> {
   console.log(`下载: ${url}`);
   const res = await fetch(url, {
     redirect: "follow",
-    headers: { "User-Agent": "live2d-agent-pack-env" },
+    headers: { "User-Agent": "sekilive-pack-env" },
   });
   if (!res.ok) {
     throw new Error(`下载失败 HTTP ${res.status}: ${url}`);
@@ -252,7 +252,7 @@ async function main() {
   };
   await writeFile(join(stageDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 
-  const zipName = `live2d-agent-env-${platform}-${arch}-${envRef}.zip`;
+  const zipName = `sekilive-env-${platform}-${arch}-${envRef}.zip`;
   const zipPath = join(outDir, zipName);
   await rm(zipPath, { force: true });
   await runCmd(["zip", "-rq", zipPath, "."], stageDir);

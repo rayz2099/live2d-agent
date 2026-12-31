@@ -59,7 +59,7 @@ export interface AssetMapEntry {
   top?: number;
 }
 
-/** Portable on-disk snapshot persisted by live2d-agent (`spine-editor/project.json`). */
+/** Portable on-disk snapshot persisted by sekilive (`spine-editor/project.json`). */
 export interface ExternalProjectSnapshot {
   format: 'spine-editor';
   version: 1;

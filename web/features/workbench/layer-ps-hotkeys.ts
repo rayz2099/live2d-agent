@@ -131,7 +131,8 @@ export interface LayerChromeState {
   layersWidth: number;
 }
 
-export const LAYER_CHROME_STORAGE_KEY = "live2d-agent.layer-ps-chrome.v1";
+export const LAYER_CHROME_STORAGE_KEY = "sekilive.layer-ps-chrome.v1";
+const LEGACY_LAYER_CHROME_STORAGE_KEY = "live2d-agent.layer-ps-chrome.v1";
 // 默认宽度 260px / 最小 232px，确保修订下拉框、状态胶囊与「不透明」滑块在 1024x680 下也不贴边紧绷。
 export const LAYERS_WIDTH_MIN = 232;
 export const LAYERS_WIDTH_MAX = 360;
@@ -151,7 +152,9 @@ export function clampLayersWidth(w: number): number {
 
 export function readLayerChrome(): LayerChromeState {
   try {
-    const raw = localStorage.getItem(LAYER_CHROME_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(LAYER_CHROME_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_LAYER_CHROME_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_LAYER_CHROME };
     const parsed = JSON.parse(raw) as Partial<LayerChromeState>;
     return {

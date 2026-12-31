@@ -1,4 +1,4 @@
-# live2d-agent control plane
+# sekilive control plane
 set shell := ["bash", "-cu"]
 
 default:
@@ -116,7 +116,7 @@ _start-dev config="config.yaml" *args:
     export LIVE2D_ENV_FFPROBE="$(pwd)/bin/ffprobe"
     exec mise exec -- bun run src/main.ts "$cfg" --open ${extra_args[@]+"${extra_args[@]}"} {{args}}
 
-# Build and start live2d-agent (opens browser)
+# Build and start sekilive (opens browser)
 dev config="config.yaml" *args: (stop config) ffmpeg-install players-build web-build
     @just _start-dev "{{config}}" {{args}}
 
@@ -162,7 +162,7 @@ accelerator *args:
 check:
     mise exec -- bun run check
 
-# Deploy live2d-agent via Ansible using local gitignored deploy/app/{inventory,vars} files
+# Deploy sekilive via Ansible using local gitignored deploy/app/{inventory,vars} files
 deploy target="":
     #!/usr/bin/env bash
     set -euo pipefail

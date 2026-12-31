@@ -4,7 +4,7 @@
 > 目标仓库：<https://github.com/Misakago/langcore-live2d-studio>  
 > 调研基线 `HEAD`：`ed9bac7d9dfe6778d2f4704fc6e0cacab9eafb78`（`2026-12-27 01:03:46 +0900`，`Merge pull request #760 from Misakago/test/ai-girls-real-layers`）  
 > 开源协议：**AGPL-3.0-only**（见 `package.json#L5`、`LICENSE#L1-L2`；官方部分角色美术素材另附 CC BY-NC-ND 4.0）  
-> 合规声明：本调研严格遵循 **Clean-Room** 原则，仅分析并记录公开仓库的架构思路与工程模式，**严禁在 `live2d-agent` 中复制、直译或衍生目标仓库的任何代码、提示词原文或美术资源**。
+> 合规声明：本调研严格遵循 **Clean-Room** 原则，仅分析并记录公开仓库的架构思路与工程模式，**严禁在 `sekilive` 中复制、直译或衍生目标仓库的任何代码、提示词原文或美术资源**。
 
 ---
 
@@ -22,8 +22,8 @@
    - 打包侧由 `scripts/rigkit/` 提供原子目录切换（`createAtomicPackWriter`）、局部前景估计去溢色（`decontaminateEdges`）、眼白封闭小针孔自动修补（`healScleraPinholes`，`≤2%` 面积自愈、`>2%` 撕裂留待重绘）、纯数值解剖契约推导（`anatomy.mjs`）以及多维度静态审计（`audit-layers.mjs`，含 256 网格跨层双影检测、微尘膨胀、VRAM/尺寸硬上限、真实 `parseRigManifest` 校验与符号链接逃逸防护）。
    - 验收侧由 `scripts/qa/review-motion.mjs` + `review-schema.mjs` 将 60fps 渲染视频与母图对比，输出带 `part_ids`、`kind: "art_defect"`、`remedy: "repaint"` 与 `repaint_prompt` 的结构化裁决，形成“动态渲染发现瑕疵 → 定向 NB3 `--part` 单件重绘”闭环（`tests/nb3RepaintLoop.test.mjs#L31-L364`）。
 
-4. **与 `live2d-agent` 互补明显**：
-   - `live2d-agent` 在**本地 GPU 专用拆层加速（Ming-Image / See-through MCP）、高清原画可见区回填（`preserveSourcePixels` / `maskOnly`）、可逆材质剥离（`material-peel.ts`）与 1:1 关节几何完整性审计（`part-audit.ts`）**方面显著领先；而 `langcore-live2d-studio` 的 **SIFT 相似变换自动配准、后发遮挡专检与条件衬底、眼白针孔分档自愈、跨层双影重叠审计、两步参考小部件重绘及 WebGL2 非预乘导出** 非常值得 `live2d-agent` 按 Clean-Room 方式吸收。
+4. **与 `sekilive` 互补明显**：
+   - `sekilive` 在**本地 GPU 专用拆层加速（Ming-Image / See-through MCP）、高清原画可见区回填（`preserveSourcePixels` / `maskOnly`）、可逆材质剥离（`material-peel.ts`）与 1:1 关节几何完整性审计（`part-audit.ts`）**方面显著领先；而 `langcore-live2d-studio` 的 **SIFT 相似变换自动配准、后发遮挡专检与条件衬底、眼白针孔分档自愈、跨层双影重叠审计、两步参考小部件重绘及 WebGL2 非预乘导出** 非常值得 `sekilive` 按 Clean-Room 方式吸收。
 
 ---
 
@@ -242,23 +242,23 @@ NB3 Interactions API 单次调用上限为 **6 个图层**（Layer 0 为背景�
 
 ---
 
-## 6. 与 `live2d-agent` 当前拆图链路对比与 Clean-Room 借鉴建议
+## 6. 与 `sekilive` 当前拆图链路对比与 Clean-Room 借鉴建议
 
-> **开源许可红线提醒**：`Misakago/langcore-live2d-studio` 使用 **AGPL-3.0-only** 许可证。`live2d-agent` 在吸收下文架构思想时，**必须完全独立设计与编写代码及提示词（Clean-Room Implementation）**，不得复用、翻译或抄袭其源码、正则表达式、具体提示词模板或角色素材。
+> **开源许可红线提醒**：`Misakago/langcore-live2d-studio` 使用 **AGPL-3.0-only** 许可证。`sekilive` 在吸收下文架构思想时，**必须完全独立设计与编写代码及提示词（Clean-Room Implementation）**，不得复用、翻译或抄袭其源码、正则表达式、具体提示词模板或角色素材。
 
 ### 6.1 架构能力横向对比
 
-| 维度 | `langcore-live2d-studio`（AGPL-3.0） | `live2d-agent`（当前仓库现状） | 优劣势研判 |
+| 维度 | `langcore-live2d-studio`（AGPL-3.0） | `sekilive`（当前仓库现状） | 优劣势研判 |
 | :--- | :--- | :--- | :--- |
-| **核心拆层引擎** | 纯云端 `gemini-nano-banana-3` 4 轮原生 RGBA 生成（零自托管 GPU），加 `--part` 单件补全 | 多引擎混合：统一异步 GPU MCP 网关（`services/decompose-mcp/server.py`：`Ming-Image-0.2-Design-Layer` + `See-through`）+ 材质剥离（`src/decompose/material-peel.ts`）+ 智能原位补底（`src/decompose/smart-ops.ts`、`service-gen-ops.ts`）+ 批量多边形切层（`batchSplitOp`） | `live2d-agent` 不绑死单一闭源多图层生图 API，具备本地 GPU 槽位拆层与可逆编辑优势；但在无 GPU 仅配云端多模态生图时，尚缺多轮分阶段自动编排模板 |
-| **可见像素保真度** | 无原画可见区强制回贴；依赖模型自守“不重画可见区” + SIFT 对齐，历史样本正面叠回色差 `3.9–9.8` | 极强：`src/decompose/layer-postprocess.ts` 提供 `preserveSourcePixels`（按上层透射率 `smoothstep` 回填高清原画）、`maskOnly`（100% 原画取色）、`preserveSourceAlpha`、`exclusiveOwnership`；`material-peel.ts` 提供全局中位数色偏补偿 + CIE Lab 环带配色 + 可逆 Porter-Duff 反解 | **`live2d-agent` 显著领先**，应继续巩固“可见区像素绝对忠于原画”护城河 |
+| **核心拆层引擎** | 纯云端 `gemini-nano-banana-3` 4 轮原生 RGBA 生成（零自托管 GPU），加 `--part` 单件补全 | 多引擎混合：统一异步 GPU MCP 网关（`services/decompose-mcp/server.py`：`Ming-Image-0.2-Design-Layer` + `See-through`）+ 材质剥离（`src/decompose/material-peel.ts`）+ 智能原位补底（`src/decompose/smart-ops.ts`、`service-gen-ops.ts`）+ 批量多边形切层（`batchSplitOp`） | `sekilive` 不绑死单一闭源多图层生图 API，具备本地 GPU 槽位拆层与可逆编辑优势；但在无 GPU 仅配云端多模态生图时，尚缺多轮分阶段自动编排模板 |
+| **可见像素保真度** | 无原画可见区强制回贴；依赖模型自守“不重画可见区” + SIFT 对齐，历史样本正面叠回色差 `3.9–9.8` | 极强：`src/decompose/layer-postprocess.ts` 提供 `preserveSourcePixels`（按上层透射率 `smoothstep` 回填高清原画）、`maskOnly`（100% 原画取色）、`preserveSourceAlpha`、`exclusiveOwnership`；`material-peel.ts` 提供全局中位数色偏补偿 + CIE Lab 环带配色 + 可逆 Porter-Duff 反解 | **`sekilive` 显著领先**，应继续巩固“可见区像素绝对忠于原画”护城河 |
 | **空间配准与局部超采样** | 每轮强制 SIFT + RANSAC 相似变换拉回 + float32 预乘仿射；双轨输出 `parts/` + `parts_native/`（局部 1536 裁切保留 4×–10× 清晰度与逻辑 `bounds`） | `service-accel-ops.ts` 与 `material-peel.ts` 仅校验等比画幅并做双线性缩放，**缺少针对生图网关随机微幅缩放/平移漂移的特征点自动配准**；`PsdDocStore` 统一全画布像素空间，无独立超采样精灵机制 | `langcore` 在对抗生图几何漂移与眼/嘴小件清晰度保护上更成熟 |
-| **抠图与边缘去溢色** | 原生 Alpha 优先 + 假棋盘格拦截；`decontaminateEdges` 通过局部前景估计 `F` 投影到 `K→F` 线段反混去白/绿边（不损内域）；3-Pass `chromaKeyGreen` | `src/decompose/chroma-key.ts` 实现四边 BFS 连通色度键（绿/蓝/纯纸底）+ 3px 过渡带通道反混 + Despill + Color Bleed；`service.ts#L604` 提供 `defringeEdge` | 两者思路接近，`live2d-agent` 的四边 BFS 连通防内部误抠很稳，但可补强“假棋盘格检测”与“局部前景向量投影去白边” |
-| **遮挡补全与修补** | 强调“首次拆分即带隐含补全”；`check_rear_hair.py` 专检脸后空洞并条件垫入 P3 暗面发片；`healScleraPinholes` 分档自愈眼白针孔（`≤2%`） | `smartInpaintOp` 按缺口面积（`6000px` 阈值）自动分流本地 EDT 纹理延拓（`localBleedLayerOp`）或生成式原位补底（`inpaintLayerOp`，带切口暗线检测与遮罩外逐字节冻结）；`clonePatchLayer` 仿射克隆补底 | `live2d-agent` 补底工具链更丰富、可控性更强；但缺“脸后后发覆盖专检”与“蒙版层小针孔分档自愈” |
-| **质量门禁与视觉自检** | `audit-layers.mjs`（256 网格跨层双影重叠检测、微尘、针孔、VRAM、语义、真实播放器解析）+ `review-motion.mjs`（60fps 视频能量尖峰 + 母图对比→`repaint_prompt` 闭环） | 确定性 RSI 4 件套（`src/decompose/rsi.ts`：合图/5×差分热图/明暗棋盘格/4 列接触表 + RMSE + 遮罩外零漂移）+ 1:1 关节完整性审计（`src/decompose/part-audit.ts`：平坦假补丁/刀切直边/V 型缺角/内部黑线拼接疤）+ 4 面板极端姿态压测（`runPoseStressRsiAction`） | 高度互补：`live2d-agent` 静态几何/纹理门禁极强，但缺少“跨层双影重复巡检”与“姿态/动画问题结构化映射到单层重绘” |
-| **浏览器组装与 PSD 导出** | 浏览器零后端 `LayerAssembler`（55 角色自动归类/锚点/蒙版/即时预览/ZIP）；WebGL2 FBO 无预乘直通读像素 + 纯 TS `writePsd` + Cubism 表达式包 | `PsdDocStore` 基于不可变修订树直接落盘/导出 PSD，并与双编辑器（Live2D/Spine）原生直连 | `live2d-agent` 编辑器一体化程度更高；其前端导出或浏览器像素读取场景可借鉴 WebGL2 非预乘回读思路 |
+| **抠图与边缘去溢色** | 原生 Alpha 优先 + 假棋盘格拦截；`decontaminateEdges` 通过局部前景估计 `F` 投影到 `K→F` 线段反混去白/绿边（不损内域）；3-Pass `chromaKeyGreen` | `src/decompose/chroma-key.ts` 实现四边 BFS 连通色度键（绿/蓝/纯纸底）+ 3px 过渡带通道反混 + Despill + Color Bleed；`service.ts#L604` 提供 `defringeEdge` | 两者思路接近，`sekilive` 的四边 BFS 连通防内部误抠很稳，但可补强“假棋盘格检测”与“局部前景向量投影去白边” |
+| **遮挡补全与修补** | 强调“首次拆分即带隐含补全”；`check_rear_hair.py` 专检脸后空洞并条件垫入 P3 暗面发片；`healScleraPinholes` 分档自愈眼白针孔（`≤2%`） | `smartInpaintOp` 按缺口面积（`6000px` 阈值）自动分流本地 EDT 纹理延拓（`localBleedLayerOp`）或生成式原位补底（`inpaintLayerOp`，带切口暗线检测与遮罩外逐字节冻结）；`clonePatchLayer` 仿射克隆补底 | `sekilive` 补底工具链更丰富、可控性更强；但缺“脸后后发覆盖专检”与“蒙版层小针孔分档自愈” |
+| **质量门禁与视觉自检** | `audit-layers.mjs`（256 网格跨层双影重叠检测、微尘、针孔、VRAM、语义、真实播放器解析）+ `review-motion.mjs`（60fps 视频能量尖峰 + 母图对比→`repaint_prompt` 闭环） | 确定性 RSI 4 件套（`src/decompose/rsi.ts`：合图/5×差分热图/明暗棋盘格/4 列接触表 + RMSE + 遮罩外零漂移）+ 1:1 关节完整性审计（`src/decompose/part-audit.ts`：平坦假补丁/刀切直边/V 型缺角/内部黑线拼接疤）+ 4 面板极端姿态压测（`runPoseStressRsiAction`） | 高度互补：`sekilive` 静态几何/纹理门禁极强，但缺少“跨层双影重复巡检”与“姿态/动画问题结构化映射到单层重绘” |
+| **浏览器组装与 PSD 导出** | 浏览器零后端 `LayerAssembler`（55 角色自动归类/锚点/蒙版/即时预览/ZIP）；WebGL2 FBO 无预乘直通读像素 + 纯 TS `writePsd` + Cubism 表达式包 | `PsdDocStore` 基于不可变修订树直接落盘/导出 PSD，并与双编辑器（Live2D/Spine）原生直连 | `sekilive` 编辑器一体化程度更高；其前端导出或浏览器像素读取场景可借鉴 WebGL2 非预乘回读思路 |
 
-### 6.2 面向 `live2d-agent` 的 Clean-Room 工程借鉴建议
+### 6.2 面向 `sekilive` 的 Clean-Room 工程借鉴建议
 
 1. **在生图剥离与原位补底入口增加“特征点相似变换预配准 + 预乘仿射”**
    - **落点**：`src/decompose/inpaint-adapter.ts` / `src/decompose/material-peel.ts`（或独立纯 TS/OpenCV-WASM 工具模块）。
@@ -301,4 +301,4 @@ NB3 Interactions API 单次调用上限为 **6 个图层**（Layer 0 为背景�
 | **PSD 与 Cubism 导出** | `src/export/psdComposite.ts`、`psdWriter.ts`、`cubismExport.ts` | `compositeOver`（`#L4`）、`packBitsRow`/`writePsd`（`#L29,L117`）、`StraightAlphaReader`（`#L103`）、`exportCubismPackage`（`#L208`） |
 | **运行时 Rig 样本** | `public/model/rig.json`、`public/characters/ai-claude/rig.json` | Schema 1 47 件样本 vs Schema 2 41 件（含 `grip`/`hairHang`/`faceTurn`/`physics.chains`） |
 | **自动化单测套件** | `tests/{batchSplit,nb3RepaintLoop,rigkitDecontaminate,rigkitAndAudit}.test.mjs`、`scripts/nb3-batch-split/test_{batch_split,rear_hair}.py` | 覆盖全部缓存/配准/去溢色/修孔/审计/重绘闭环不变量 |
-| **`live2d-agent` 对照** | `src/decompose/{service,layer-postprocess,smart-ops,service-quality,service-gen-ops,service-accel-ops,material-peel,chroma-key,part-audit,rsi}.ts`、`services/decompose-mcp/{server.py,README.md}` | 本地对照拆图编排、后处理、抠图、RSI 与 GPU 异步 MCP 网关 |
+| **`sekilive` 对照** | `src/decompose/{service,layer-postprocess,smart-ops,service-quality,service-gen-ops,service-accel-ops,material-peel,chroma-key,part-audit,rsi}.ts`、`services/decompose-mcp/{server.py,README.md}` | 本地对照拆图编排、后处理、抠图、RSI 与 GPU 异步 MCP 网关 |

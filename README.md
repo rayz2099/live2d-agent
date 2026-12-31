@@ -1,8 +1,8 @@
 # SekiLive
 
-[English](./README.md) | [简体中文](./README.zh-CN.md) | [Homepage](https://live2d.linran.top) | [Releases](https://github.com/rayz2099/live2d-agent/releases)
+[English](./README.md) | [简体中文](./README.zh-CN.md) | [Homepage](https://live2d.linran.top) | [Releases](https://github.com/rayz2099/sekilive/releases)
 
-> Latest release: **`v0.0.10`** · Git repository name remains `live2d-agent`.
+> Latest release: **`v0.0.10`** · Repository: [`rayz2099/sekilive`](https://github.com/rayz2099/sekilive)
 
 **AI-assisted 2D character rigging and animation workbench** — available as a lightweight **desktop app** (macOS Apple Silicon & Windows x64) and a **self-hosted multi-user web server**. Combines an interactive **Live2D editor**, an interactive **Spine skeletal editor**, progressive layer decomposition & cleanup, multi-format alpha video export, and a standard `/mcp` external Agent gateway in pure TypeScript (zero JVM dependency).
 
@@ -38,7 +38,7 @@
 
 ## Desktop App (Out-of-the-Box)
 
-Prebuilt lightweight installers for **macOS (Apple Silicon / arm64)** and **Windows (x64)** are published on [GitHub Releases](https://github.com/rayz2099/live2d-agent/releases).
+Prebuilt lightweight installers for **macOS (Apple Silicon / arm64)** and **Windows (x64)** are published on [GitHub Releases](https://github.com/rayz2099/sekilive/releases).
 
 - **Split App & `env-v1` Runtime Architecture**: The lightweight desktop app is decoupled from the standalone `env-v1` runtime pack (portable `bun` + static `ffmpeg` / `ffprobe`). On first launch, SekiLive downloads and installs the runtime pack in one click; subsequent app upgrades only update the app layer without re-downloading the runtime.
 - **Zero-Login & Hardware Acceleration**: Runs login-free by default for local single-user workflows, with high-performance mode, discrete GPU preference, and automatic hardware video encoder probing.
@@ -59,8 +59,8 @@ Prebuilt lightweight installers for **macOS (Apple Silicon / arm64)** and **Wind
 ### Run Locally (Self-Hosted Server Mode)
 
 ```bash
-git clone https://github.com/rayz2099/live2d-agent.git
-cd live2d-agent
+git clone https://github.com/rayz2099/sekilive.git
+cd sekilive
 
 # 1. Install dependencies, fetch static ffmpeg/ffprobe, and build frontend assets
 just install

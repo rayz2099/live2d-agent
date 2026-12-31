@@ -1,7 +1,7 @@
 /**
  * Clean-Room Live2D 分级 DAG 拆层拓扑与提示词模板定义。
  *
- * 所有提示词均为针对 live2d-agent 独立编写（Clean-Room），
+ * 所有提示词均为针对 sekilive 独立编写（Clean-Room），
  * 命名严格对齐 Live2D 角色自身左右视角（_R = 角色右侧/画面左，_L = 角色左侧/画面右）
  * 与 src/live2d-editor/auto-rig-builder.ts 的语义分类桶。
  */

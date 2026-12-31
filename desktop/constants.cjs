@@ -7,13 +7,13 @@
 const APP_ID = "top.linran.live2d";
 const APP_HOMEPAGE_URL = "https://live2d.linran.top";
 const RUNTIME_ENV_REF = "env-v1";
-const DEFAULT_GITHUB_REPO = (process.env.LIVE2D_GITHUB_REPO || "rayz2099/live2d-agent").trim();
+const DEFAULT_GITHUB_REPO = (process.env.LIVE2D_GITHUB_REPO || "rayz2099/sekilive").trim();
 const DEFAULT_BACKEND_PORT = 10800;
 const MIN_BUN_VERSION = [1, 4, 0];
 
 /** 生成与 release-env.yml 严格一致的 Env Pack 压缩包文件名。 */
 function buildEnvPackFilename(platform, arch, envRef = RUNTIME_ENV_REF) {
-  return `live2d-agent-env-${platform}-${arch}-${envRef}.zip`;
+  return `sekilive-env-${platform}-${arch}-${envRef}.zip`;
 }
 
 /** 构造 GitHub Releases 上对应平台的 Env Pack 默认下载地址。 */

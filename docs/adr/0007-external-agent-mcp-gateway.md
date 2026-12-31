@@ -1,6 +1,6 @@
 # 外部 Agent 通过统一 Streamable HTTP MCP 网关直接驱动建模工程
 
-在「无需内置模型密钥，由外部强 Agent（如 `agy` / Codex / Claude）直接操作 `live2d-agent` 工程并由画师在浏览器工作台实时观看效果」的场景下，在现有 Bun HTTP 服务上挂载统一 Streamable HTTP MCP 端点（`/mcp`），并通过零改写工具采集器将双引擎运行时与 `pi` SDK 解耦。
+在「无需内置模型密钥，由外部强 Agent（如 `agy` / Codex / Claude）直接操作 `sekilive` 工程并由画师在浏览器工作台实时观看效果」的场景下，在现有 Bun HTTP 服务上挂载统一 Streamable HTTP MCP 端点（`/mcp`），并通过零改写工具采集器将双引擎运行时与 `pi` SDK 解耦。
 
 ## Considered Options
 
@@ -15,7 +15,7 @@
 
 ## Consequences
 
-- `live2d-agent` 支持零内置模型密钥启动，既服务画师浏览器预览与人工交互，又作为外部强 Agent 的无头/可视化 2D 建模执行底座。
+- `sekilive` 支持零内置模型密钥启动，既服务画师浏览器预览与人工交互，又作为外部强 Agent 的无头/可视化 2D 建模执行底座。
 - 现有 Live2D 与 Spine 扩展无需重写即可与内置 `pi` 保持 100% 工具同源，杜绝双份维护漂移。
 - 外部 Agent 调用 `project_clone(mode="source_only")` 时仅复制原始输入素材与附件，不会污染既有源工程或继承旧建模修改。
 - 搭配 `scripts/mcp-cli.ts`（`just mcp`），无原生远程 MCP 配置的终端 Agent 也可通过标准 Streamable HTTP 协议驱动远端节点，并将返回的 `ImageContent` 自动落盘用于视觉核验。

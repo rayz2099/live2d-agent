@@ -733,7 +733,7 @@ describe("PS-style Layer UI & ModelPicker reasoning switcher", () => {
       macView.unmount();
 
       // 2) Spine 嵌入式（topFlush=false）在 macOS 下不重复留白
-      localStorage.removeItem("live2d-agent.layer-ps-chrome.v1");
+      localStorage.removeItem("sekilive.layer-ps-chrome.v1");
       const embeddedView = render(
         <LayerPsWorkspace ctrl={ctrl} onBackToEditor={() => {}} onAttach={() => {}} />,
       );

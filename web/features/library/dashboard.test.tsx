@@ -563,7 +563,7 @@ describe("资源首页组件（隔离协议测试）", () => {
           currentVersion: "0.0.9",
           latestVersion: "0.0.10",
           hasUpdate: true,
-          releaseUrl: "https://github.com/example/live2d-agent/releases/tag/v0.0.10",
+          releaseUrl: "https://github.com/example/sekilive/releases/tag/v0.0.10",
           notes: "新版本",
         };
       },

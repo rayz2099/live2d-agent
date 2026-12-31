@@ -2,7 +2,7 @@
  * GitHub Releases 版本更新检查模块。
  *
  * 优先从环境变量 `LIVE2D_GITHUB_REPO` 或显式配置读取 `owner/repo`，其次读取 `package.json` 的 repository 字段，
- * 最终回落到内置默认仓库 `rayz2099/live2d-agent`，确保打包后无 `.git` 目录也能正常检查更新；
+ * 最终回落到内置默认仓库 `rayz2099/sekilive`，确保打包后无 `.git` 目录也能正常检查更新；
  * 仅做轻量只读 API 对比，不自动下载或覆盖二进制。
  */
 import { readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { APP_VERSION } from "../version";
 
 /** 独立打包后无 .git 目录时的默认 GitHub Releases 仓库坐标。 */
-export const DEFAULT_GITHUB_REPO = "rayz2099/live2d-agent";
+export const DEFAULT_GITHUB_REPO = "rayz2099/sekilive";
 
 export interface ReleaseAssetInfo {
   name: string;

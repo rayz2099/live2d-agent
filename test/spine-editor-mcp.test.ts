@@ -208,7 +208,7 @@ describe("spine-editor 服务端桥接与 MCP 工具", () => {
         params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "stdio-test", version: "1.0.0" } },
       }),
     ))!) as { result: { serverInfo: { name: string } } };
-    expect(initReply.result.serverInfo.name).toBe("live2d-agent-mcp");
+    expect(initReply.result.serverInfo.name).toBe("sekilive-mcp");
     expect(bridge.currentSessionId).toBeTruthy();
 
     const notifReply = await bridge.forwardLine(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));

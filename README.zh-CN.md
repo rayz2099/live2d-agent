@@ -1,8 +1,8 @@
 # SekiLive
 
-[English](./README.md) | [简体中文](./README.zh-CN.md) | [项目主页](https://live2d.linran.top) | [下载发布包](https://github.com/rayz2099/live2d-agent/releases)
+[English](./README.md) | [简体中文](./README.zh-CN.md) | [项目主页](https://live2d.linran.top) | [下载发布包](https://github.com/rayz2099/sekilive/releases)
 
-> 最新版本：**`v0.0.10`** · Git 仓库名保持 `live2d-agent`。
+> 最新版本：**`v0.0.10`** · 仓库地址：[`rayz2099/sekilive`](https://github.com/rayz2099/sekilive)
 
 **面向画师与 2D 动画团队的 AI 协同 2D 角色建模工作台** —— 同时提供轻量化**桌面端安装包**（macOS Apple Silicon 与 Windows x64）以及**自托管多用户 Web 服务**。集成交互式 **Live2D 编辑器**、交互式 **Spine 骨骼编辑器**、渐进式拆图与清理、多格式透明通道视频导出，以及标准 `/mcp` 外部 Agent 网关，全链路纯 TypeScript（零 JVM 依赖）。
 
@@ -38,7 +38,7 @@
 
 ## 桌面端（开箱即用）
 
-前往 [GitHub Releases](https://github.com/rayz2099/live2d-agent/releases) 直接下载 **macOS（Apple Silicon / arm64）** 与 **Windows（x64）** 轻量化桌面安装包。
+前往 [GitHub Releases](https://github.com/rayz2099/sekilive/releases) 直接下载 **macOS（Apple Silicon / arm64）** 与 **Windows（x64）** 轻量化桌面安装包。
 
 - **App 层与 `env-v1` 独立运行时包分离**：轻量化桌面壳与独立运行时环境包（便携 `bun` + 静态 `ffmpeg` / `ffprobe`）解耦。首次启动一键自动下载并安装运行时；后续升级仅更新 App 层，无需重复下载运行时。
 - **默认免登录与硬件加速**：面向本机单人创作默认免登录启动，内置高性能模式、独显优先与硬件视频编码器自动探测。
@@ -59,8 +59,8 @@
 ### 本地启动（Server 自托管模式）
 
 ```bash
-git clone https://github.com/rayz2099/live2d-agent.git
-cd live2d-agent
+git clone https://github.com/rayz2099/sekilive.git
+cd sekilive
 
 # 1. 安装依赖、获取静态 ffmpeg/ffprobe 并构建前端资源
 just install

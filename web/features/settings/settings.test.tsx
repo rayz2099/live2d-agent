@@ -117,9 +117,9 @@ const sampleDesktopStatus = {
   mode: "desktop",
   version: "0.0.8",
   runtimeEnvRef: "env-v1",
-  dataDir: "/Users/demo/Library/Application Support/live2d-agent/data",
-  runtimeDir: "/Users/demo/Library/Application Support/live2d-agent/runtime/env-v1",
-  logDir: "/Users/demo/Library/Logs/live2d-agent",
+  dataDir: "/Users/demo/Library/Application Support/sekilive/data",
+  runtimeDir: "/Users/demo/Library/Application Support/sekilive/runtime/env-v1",
+  logDir: "/Users/demo/Library/Logs/sekilive",
   mcpUrl: "http://127.0.0.1:10800/mcp",
   lanShare: false,
   highPerformance: true,
@@ -223,7 +223,7 @@ describe("LoginGate、5 分区桌面级 SettingsDialog 与工作台模型切换 
             currentVersion: "0.0.8",
             latestVersion: "0.0.8",
             hasUpdate: false,
-            releaseUrl: "https://github.com/example/live2d-agent/releases/tag/v0.0.8",
+            releaseUrl: "https://github.com/example/sekilive/releases/tag/v0.0.8",
             notes: "当前已是最新版",
             checkedAt: "2026-12-30T08:00:00Z",
           });
@@ -346,7 +346,7 @@ describe("LoginGate、5 分区桌面级 SettingsDialog 与工作台模型切换 
           currentVersion: "0.0.8",
           latestVersion: "0.0.9",
           hasUpdate: true,
-          releaseUrl: "https://github.com/example/live2d-agent/releases/tag/v0.0.9",
+          releaseUrl: "https://github.com/example/sekilive/releases/tag/v0.0.9",
           notes: "新增桌面端 Lite App 与 Env Pack 分离发布",
           checkedAt: "2026-12-30T08:10:00Z",
         };
@@ -439,7 +439,7 @@ describe("LoginGate、5 分区桌面级 SettingsDialog 与工作台模型切换 
     await view.findByText(/发现新版本 0.0.9/);
     fireEvent.click(view.getByRole("button", { name: /下载最新 GitHub Release/ }));
     fireEvent.click(view.getByRole("button", { name: "打开日志目录" }));
-    expect(openedUrls).toEqual(["https://github.com/example/live2d-agent/releases/tag/v0.0.9"]);
+    expect(openedUrls).toEqual(["https://github.com/example/sekilive/releases/tag/v0.0.9"]);
     expect(openedPaths).toContain("logs");
   });
 
@@ -483,7 +483,7 @@ describe("LoginGate、5 分区桌面级 SettingsDialog 与工作台模型切换 
           currentVersion: "0.0.9",
           latestVersion: "0.0.9",
           hasUpdate: false,
-          releaseUrl: "https://github.com/example/live2d-agent/releases/tag/v0.0.9",
+          releaseUrl: "https://github.com/example/sekilive/releases/tag/v0.0.9",
           notes: "已最新",
           checkedAt: "2026-12-30T08:30:00Z",
         };

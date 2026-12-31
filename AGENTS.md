@@ -1,6 +1,6 @@
 ## 目标
 
-实现 `live2d-agent`（自 `v0.0.1` 起全面围绕双交互式 Web 编辑器运转，不再依赖 `psd2live` JVM 子模块）：
+实现 `sekilive`（自 `v0.0.1` 起全面围绕双交互式 Web 编辑器运转，不再依赖 `psd2live` JVM 子模块）：
 1. 面向画师的意图驱动 2D 角色建模工作台（`live2d-editor` 与 `spine-editor`），支持浏览器实时可视化编辑、AI 共编与拆图补图。
 2. 技术栈为 Bun + TypeScript + React + Tailwind v4，提供标准 OpenAI 兼容模型接入与 `/mcp` 外部 Agent 网关，纯 TS 编解码导出 Cubism 5.3（`.cmo3`/`.can3`/`.moc3`）、Spine 4.2 运行包及动作视频。
 

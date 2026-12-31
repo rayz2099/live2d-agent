@@ -145,14 +145,14 @@ describe("GitHub Releases 更新检查与版本对比", () => {
   };
 
   const sampleV009Assets = [
-    { name: "latest-mac.yml", browser_download_url: "https://github.com/rayz2099/live2d-agent/releases/download/v0.0.9/latest-mac.yml" },
-    { name: "latest.yml", browser_download_url: "https://github.com/rayz2099/live2d-agent/releases/download/v0.0.9/latest.yml" },
-    { name: "SekiLive-0.0.9-mac-arm64.zip", browser_download_url: "https://github.com/rayz2099/live2d-agent/releases/download/v0.0.9/SekiLive-0.0.9-mac-arm64.zip" },
-    { name: "SekiLive-0.0.9-mac-arm64.zip.blockmap", browser_download_url: "https://github.com/rayz2099/live2d-agent/releases/download/v0.0.9/SekiLive-0.0.9-mac-arm64.zip.blockmap" },
-    { name: "SekiLive-0.0.9-win-x64.zip", browser_download_url: "https://github.com/rayz2099/live2d-agent/releases/download/v0.0.9/SekiLive-0.0.9-win-x64.zip" },
-    { name: "SekiLive-Setup-0.0.9-win-x64.exe", browser_download_url: "https://github.com/rayz2099/live2d-agent/releases/download/v0.0.9/SekiLive-Setup-0.0.9-win-x64.exe" },
-    { name: "SekiLive-Setup-0.0.9-win-x64.exe.blockmap", browser_download_url: "https://github.com/rayz2099/live2d-agent/releases/download/v0.0.9/SekiLive-Setup-0.0.9-win-x64.exe.blockmap" },
-    { name: "SHA256SUMS.txt", browser_download_url: "https://github.com/rayz2099/live2d-agent/releases/download/v0.0.9/SHA256SUMS.txt" },
+    { name: "latest-mac.yml", browser_download_url: "https://github.com/rayz2099/sekilive/releases/download/v0.0.9/latest-mac.yml" },
+    { name: "latest.yml", browser_download_url: "https://github.com/rayz2099/sekilive/releases/download/v0.0.9/latest.yml" },
+    { name: "SekiLive-0.0.9-mac-arm64.zip", browser_download_url: "https://github.com/rayz2099/sekilive/releases/download/v0.0.9/SekiLive-0.0.9-mac-arm64.zip" },
+    { name: "SekiLive-0.0.9-mac-arm64.zip.blockmap", browser_download_url: "https://github.com/rayz2099/sekilive/releases/download/v0.0.9/SekiLive-0.0.9-mac-arm64.zip.blockmap" },
+    { name: "SekiLive-0.0.9-win-x64.zip", browser_download_url: "https://github.com/rayz2099/sekilive/releases/download/v0.0.9/SekiLive-0.0.9-win-x64.zip" },
+    { name: "SekiLive-Setup-0.0.9-win-x64.exe", browser_download_url: "https://github.com/rayz2099/sekilive/releases/download/v0.0.9/SekiLive-Setup-0.0.9-win-x64.exe" },
+    { name: "SekiLive-Setup-0.0.9-win-x64.exe.blockmap", browser_download_url: "https://github.com/rayz2099/sekilive/releases/download/v0.0.9/SekiLive-Setup-0.0.9-win-x64.exe.blockmap" },
+    { name: "SHA256SUMS.txt", browser_download_url: "https://github.com/rayz2099/sekilive/releases/download/v0.0.9/SHA256SUMS.txt" },
   ];
 
   const sampleReleases = [
@@ -160,15 +160,15 @@ describe("GitHub Releases 更新检查与版本对比", () => {
       tag_name: "env-v2",
       draft: false,
       prerelease: false,
-      html_url: "https://github.com/rayz2099/live2d-agent/releases/tag/env-v2",
+      html_url: "https://github.com/rayz2099/sekilive/releases/tag/env-v2",
       body: "env pack",
-      assets: [{ name: "live2d-agent-env-darwin-arm64-env-v2.zip", browser_download_url: "https://example.com/env-v2.zip" }],
+      assets: [{ name: "sekilive-env-darwin-arm64-env-v2.zip", browser_download_url: "https://example.com/env-v2.zip" }],
     },
     {
       tag_name: "v0.1.0-beta.1",
       draft: false,
       prerelease: true,
-      html_url: "https://github.com/rayz2099/live2d-agent/releases/tag/v0.1.0-beta.1",
+      html_url: "https://github.com/rayz2099/sekilive/releases/tag/v0.1.0-beta.1",
       body: "beta",
       assets: [],
     },
@@ -176,7 +176,7 @@ describe("GitHub Releases 更新检查与版本对比", () => {
       tag_name: "v0.1.0",
       draft: true,
       prerelease: false,
-      html_url: "https://github.com/rayz2099/live2d-agent/releases/tag/v0.1.0",
+      html_url: "https://github.com/rayz2099/sekilive/releases/tag/v0.1.0",
       body: "draft",
       assets: [],
     },
@@ -184,7 +184,7 @@ describe("GitHub Releases 更新检查与版本对比", () => {
       tag_name: "v0.0.9",
       draft: false,
       prerelease: false,
-      html_url: "https://github.com/rayz2099/live2d-agent/releases/tag/v0.0.9",
+      html_url: "https://github.com/rayz2099/sekilive/releases/tag/v0.0.9",
       body: "## 更新内容\n- 支持桌面端一键启动",
       assets: sampleV009Assets,
     },
@@ -192,7 +192,7 @@ describe("GitHub Releases 更新检查与版本对比", () => {
       tag_name: "env-v1",
       draft: false,
       prerelease: false,
-      html_url: "https://github.com/rayz2099/live2d-agent/releases/tag/env-v1",
+      html_url: "https://github.com/rayz2099/sekilive/releases/tag/env-v1",
       body: "env-v1",
       assets: [],
     },
@@ -203,19 +203,19 @@ describe("GitHub Releases 更新检查与版本对比", () => {
     expect(compareSemver("v0.1.0", "0.0.8")).toBeGreaterThan(0);
     expect(compareSemver("0.0.8", "0.0.8")).toBe(0);
     expect(compareSemver("0.0.7", "0.0.8")).toBeLessThan(0);
-    expect(normalizeGithubRepo("https://github.com/acme/live2d-agent.git")).toBe("acme/live2d-agent");
-    expect(normalizeGithubRepo("acme/live2d-agent")).toBe("acme/live2d-agent");
+    expect(normalizeGithubRepo("https://github.com/acme/sekilive.git")).toBe("acme/sekilive");
+    expect(normalizeGithubRepo("acme/sekilive")).toBe("acme/sekilive");
   });
 
-  test("无环境变量与 repository 字段时默认解析到 rayz2099/live2d-agent，Env Pack URL 精确命中 env-v1", () => {
+  test("无环境变量与 repository 字段时默认解析到 rayz2099/sekilive，Env Pack URL 精确命中 env-v1", () => {
     expect(resolveGithubRepo({ env: {}, pkgPath: "/nonexistent/package.json" })).toBe(DEFAULT_GITHUB_REPO);
-    expect(DEFAULT_GITHUB_REPO).toBe("rayz2099/live2d-agent");
-    expect(desktopConstants.DEFAULT_GITHUB_REPO).toBe("rayz2099/live2d-agent");
+    expect(DEFAULT_GITHUB_REPO).toBe("rayz2099/sekilive");
+    expect(desktopConstants.DEFAULT_GITHUB_REPO).toBe("rayz2099/sekilive");
     expect(desktopConstants.buildDefaultEnvPackUrl(undefined, "darwin", "arm64")).toBe(
-      `https://github.com/rayz2099/live2d-agent/releases/download/${desktopConstants.RUNTIME_ENV_REF}/live2d-agent-env-darwin-arm64-${desktopConstants.RUNTIME_ENV_REF}.zip`,
+      `https://github.com/rayz2099/sekilive/releases/download/${desktopConstants.RUNTIME_ENV_REF}/sekilive-env-darwin-arm64-${desktopConstants.RUNTIME_ENV_REF}.zip`,
     );
     expect(desktopConstants.buildDefaultEnvPackUrl(undefined, "win32", "x64")).toBe(
-      `https://github.com/rayz2099/live2d-agent/releases/download/${desktopConstants.RUNTIME_ENV_REF}/live2d-agent-env-win32-x64-${desktopConstants.RUNTIME_ENV_REF}.zip`,
+      `https://github.com/rayz2099/sekilive/releases/download/${desktopConstants.RUNTIME_ENV_REF}/sekilive-env-win32-x64-${desktopConstants.RUNTIME_ENV_REF}.zip`,
     );
   });
 
@@ -250,25 +250,25 @@ describe("GitHub Releases 更新检查与版本对比", () => {
 
     const upgrade = await checkDesktopUpdate({
       currentVersion: "0.0.8",
-      repo: "rayz2099/live2d-agent",
+      repo: "rayz2099/sekilive",
       platform: "darwin",
       arch: "arm64",
       fetchImpl: fakeFetch,
     });
-    expect(seenUrls[0]).toBe("https://api.github.com/repos/rayz2099/live2d-agent/releases?per_page=20");
+    expect(seenUrls[0]).toBe("https://api.github.com/repos/rayz2099/sekilive/releases?per_page=20");
     expect(upgrade.hasUpdate).toBe(true);
     expect(upgrade.latestVersion).toBe("0.0.9");
-    expect(upgrade.releaseUrl).toBe("https://github.com/rayz2099/live2d-agent/releases/tag/v0.0.9");
+    expect(upgrade.releaseUrl).toBe("https://github.com/rayz2099/sekilive/releases/tag/v0.0.9");
     expect(upgrade.assetName).toBe("SekiLive-0.0.9-mac-arm64.zip");
     expect(upgrade.downloadUrl).toBe(
-      "https://github.com/rayz2099/live2d-agent/releases/download/v0.0.9/SekiLive-0.0.9-mac-arm64.zip",
+      "https://github.com/rayz2099/sekilive/releases/download/v0.0.9/SekiLive-0.0.9-mac-arm64.zip",
     );
     expect(upgrade.notes).toContain("支持桌面端一键启动");
     expect(upgrade.checkedAt).toBeTruthy();
 
     const same = await checkDesktopUpdate({
       currentVersion: "0.0.9",
-      repo: "rayz2099/live2d-agent",
+      repo: "rayz2099/sekilive",
       platform: "win32",
       arch: "x64",
       fetchImpl: fakeFetch,
@@ -343,7 +343,7 @@ describe("桌面模式 HTTP 路由、鉴权边界与 Cubism Core runtimeDir 优�
       });
       expect(mcpRes.status).toBe(200);
       const mcpBody = (await mcpRes.json()) as { result?: { serverInfo?: { name?: string } } };
-      expect(mcpBody.result?.serverInfo?.name).toBe("live2d-agent-mcp");
+      expect(mcpBody.result?.serverInfo?.name).toBe("sekilive-mcp");
 
       // 3. /api/desktop/status 与 /api/sessions 缺少或错误 Token 返回 401，带正确 Token 返回 200
       const unauthStatus = await fetch(`${base}/api/desktop/status`);

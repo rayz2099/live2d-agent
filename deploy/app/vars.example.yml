@@ -1,17 +1,17 @@
 # Copy to vars.yml (or vars.<target>.yml) and customize for your deployment host.
 # Local vars*.yml files are gitignored and never committed.
 
-# Required: absolute directory on remote host where live2d-agent is installed
-deploy_dir: "/opt/live2d-agent"
+# Required: absolute directory on remote host where sekilive is installed
+deploy_dir: "/opt/sekilive"
 
 # Source synchronization mode: "rsync" (from local checkout) or "git" (clone/pull remote repo)
 sync_mode: "rsync"
-repo_url: "https://github.com/your-org/live2d-agent.git"
+repo_url: "https://github.com/your-org/sekilive.git"
 repo_branch: "master"
 
 # Service manager: "systemd_user" or "nohup"
 service_manager: "systemd_user"
-service_name: "live2d-agent.service"
+service_name: "sekilive.service"
 service_port: 10800
 
 # Runtime tooling on target host

@@ -254,7 +254,7 @@ async function stageBackend(
     if (rootDeps[dep]) backendDeps[dep] = rootDeps[dep];
   }
   const backendPkg = {
-    name: "live2d-agent-backend",
+    name: "sekilive-backend",
     version,
     private: true,
     type: "module",

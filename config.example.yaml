@@ -1,4 +1,4 @@
-# live2d-agent runtime configuration template
+# sekilive runtime configuration template
 # Copy to config.yaml and adjust values before running `just dev` or `bun run src/main.ts`.
 # Strings support $VAR / ${VAR} environment expansion; config.yaml is excluded from Git.
 # Inspect or switch active provider alias: `just provider` / `just provider default` / `just provider local`

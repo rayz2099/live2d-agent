@@ -7,7 +7,7 @@
  * defined, no hex colour outside this file.
  */
 .bone2d-root {
-  /* ------------------------------------------------------------ surfaces (Light Studio aligned with live2d-agent) */
+  /* ------------------------------------------------------------ surfaces (Light Studio aligned with sekilive) */
   --bg: #f8fafc; /* the window */
   --sunken: #f1f5f9; /* inputs, toggles, switch tracks: things that are set into a panel */
   --sunken-2: #f8fafc; /* cards inside a panel, the canvases of the timeline */

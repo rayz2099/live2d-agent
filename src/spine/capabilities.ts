@@ -35,7 +35,7 @@ export async function spineCapabilities(cfg: AppConfig["spine"], request: typeof
     return data.result;
   };
   try {
-    const init = await call(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "live2d-agent", version: APP_VERSION } }) as { serverInfo?: { name: string; version: string } };
+    const init = await call(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "sekilive", version: APP_VERSION } }) as { serverInfo?: { name: string; version: string } };
     await call(undefined, "notifications/initialized", {});
     const list = await call(2, "tools/list", {}) as { tools?: Array<{ name: string }> };
     if (!Array.isArray(list.tools)) throw new Error("MCP 工具清单非法");

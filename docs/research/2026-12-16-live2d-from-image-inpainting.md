@@ -3,7 +3,7 @@
 > 调研日期：2026-12-16  
 > 目标仓库：<https://github.com/shino369/live2d-from-image>  
 > 调研基线 `HEAD`：`151370d86e8ae969c827e16e540b6d611adbcd30`  
-> 调研目标：基于仓库一手源码，完整拆解其“补全（遮挡补画 / 缺失部件修复 / 图层补全）”在流水线中的位置、触发条件、遮挡掩码生成、补全后端与 API、后处理回贴策略以及已知局限性，提炼对 `live2d-agent` 可复用的工程模式与避坑点。
+> 调研目标：基于仓库一手源码，完整拆解其“补全（遮挡补画 / 缺失部件修复 / 图层补全）”在流水线中的位置、触发条件、遮挡掩码生成、补全后端与 API、后处理回贴策略以及已知局限性，提炼对 `sekilive` 可复用的工程模式与避坑点。
 
 ---
 
@@ -21,8 +21,8 @@
      - **再按遮挡掩码边界羽化回贴**：按绘制顺序从前向后累积上层不透明遮挡掩码 `occ`，经形态学膨胀（防接缝渗入）后，仅在**未遮挡区域**回贴原画原生像素，在**遮挡边缘**用高斯羽化过渡到生成像素；且 NB3 路径额外启用 `feather_occluders_only=True`，确保图层**自身外轮廓（silhouette）不与生成像素混合**，100% 保持原画锐利外轮廓（[`reproject_visible_pixels`#L142-L186](https://github.com/shino369/live2d-from-image/blob/151370d86e8ae969c827e16e540b6d611adbcd30/scripts/live2d_pipeline.py#L142-L186)）。
      - **显式 `repair` 掩码硬隔离**：NB3 局部补全要求输入全不透明灰度图（白=补全，黑=保留），并在返回后用 `Image.composite(fill, image, mask)` 硬合成，同时校验掩码内必须存在非零 Alpha（防止模型返空图抹除原线条）（[`nb3`#L455-L495](https://github.com/shino369/live2d-from-image/blob/151370d86e8ae969c827e16e540b6d611adbcd30/scripts/studio.py#L455-L495)）。
 
-3. **对 `live2d-agent` 的核心借鉴**：
-   - `live2d-agent` 正在构建面向画师的“PSD / 原图 + 意图 → 实时预览 + 原生 Live2D 导出”管线。`shino369/live2d-from-image` 中的 **ECC 仿射精配准门控、可见区最小二乘色彩对齐、`feather_occluders_only` 原像素回贴、`check=false` / `layout=false` 闭嘴-张嘴遮挡语义解耦**，均可直接作为 `live2d-agent` 补画后处理的标准算法模块参考；而其 **手工编写灰白 Mask、全局线性调色对局部阴影/高光失效、以及不支持 PSD 原生图层混合模式** 的短板，则是 `live2d-agent` 需要重点改进的方向。
+3. **对 `sekilive` 的核心借鉴**：
+   - `sekilive` 正在构建面向画师的“PSD / 原图 + 意图 → 实时预览 + 原生 Live2D 导出”管线。`shino369/live2d-from-image` 中的 **ECC 仿射精配准门控、可见区最小二乘色彩对齐、`feather_occluders_only` 原像素回贴、`check=false` / `layout=false` 闭嘴-张嘴遮挡语义解耦**，均可直接作为 `sekilive` 补画后处理的标准算法模块参考；而其 **手工编写灰白 Mask、全局线性调色对局部阴影/高光失效、以及不支持 PSD 原生图层混合模式** 的短板，则是 `sekilive` 需要重点改进的方向。
 
 ---
 
@@ -188,7 +188,7 @@ flowchart TD
 
 ---
 
-### 3.5 已知局限性、失效模式与对 `live2d-agent` 的启示
+### 3.5 已知局限性、失效模式与对 `sekilive` 的启示
 
 #### 源码中暴露的局限性与失效模式
 
@@ -204,13 +204,13 @@ flowchart TD
    - NB3 `gemini()` / `adapter.py` 强制 9 种固定宽高比（容差 `< 1%`），非标准画布必须手动补白；返回固定 `"2K"` PNG 再 LANCZOS 缩放到原图尺寸，对 4K+ 高精度原生 PSD 会损失补画区细节；且不支持自动重试、缺乏原 PSD 混合模式（`Multiply`/`Additive`）与剪贴蒙版保留（所有层统一按普通 `opacity: 1.0` RGBA 合成，见 [`_composite()`#L788-L802](https://github.com/shino369/live2d-from-image/blob/151370d86e8ae969c827e16e540b6d611adbcd30/scripts/nb3_parts.py#L788-L802)）。
    - **（推断）** 当部件被完全或几乎完全遮挡时（`visible_fraction < 0.01`，触发 `tiny-visible` 标记），由于无法提供足够的可见样本做 ECC 配准（`< 1000` px）和颜色拟合（`< 2000` px），该部件基本退化为“无配准、无调色的盲贴”，极易在转头露出时产生位置与色彩跳变。
 
-#### 对 `live2d-agent` 的可借鉴设计建议
+#### 对 `sekilive` 的可借鉴设计建议
 
 1. **直接复用其“遮挡感知的原画保真回贴算法”**：
-   - 在 `live2d-agent` 的补图/修补管线中，强烈建议引入 `nb3_parts.py` 的组合拳：**上层 Painter-Order 反向累积遮挡掩码 → 膨胀 `dilate_iters` 防上层边缘渗色 → `fit_colour` 可见区线性色偏校准 → `feather_occluders_only=True` 单侧羽化回贴**。这能从根源上保证“画师原画可见部分 1 像素都不被生成模型改坏，同时被补全的遮挡部位接缝自然”。
+   - 在 `sekilive` 的补图/修补管线中，强烈建议引入 `nb3_parts.py` 的组合拳：**上层 Painter-Order 反向累积遮挡掩码 → 膨胀 `dilate_iters` 防上层边缘渗色 → `fit_colour` 可见区线性色偏校准 → `feather_occluders_only=True` 单侧羽化回贴**。这能从根源上保证“画师原画可见部分 1 像素都不被生成模型改坏，同时被补全的遮挡部位接缝自然”。
 2. **复用 `check: false` / `layout: false` 与 `opaque-rect` / `tiny-visible` 质检设计**：
    - 对“原图闭嘴 + 补画张嘴”或“面部底层需要干净皮肤但原图有闭嘴”的场景，`layout: false`（参与遮挡统计但不输出到最终工程）和 `check: false`（不参与原图对比与回贴）是非常优雅的数据模型设计；`opaque-rect` 检测也能有效自动拦截 AI 生成“带矩形皮肤底块的五官”。
-3. **补足 `live2d-agent` 面向画师的差异化优势**：
-   - **自动计算“需补全掩码”**：相比 `live2d-from-image` 让用户手绘 `repair` 黑白 Mask，`live2d-agent` 可直接利用已有 PSD 图层树，自动计算 `上层遮挡区域 ∩ (本层边界膨胀 N px)` 或结合意图参数（如转头/眨眼位移估算的出血需求）自动生成精确的 Repair Mask，做到画师零手绘门槛。
+3. **补足 `sekilive` 面向画师的差异化优势**：
+   - **自动计算“需补全掩码”**：相比 `live2d-from-image` 让用户手绘 `repair` 黑白 Mask，`sekilive` 可直接利用已有 PSD 图层树，自动计算 `上层遮挡区域 ∩ (本层边界膨胀 N px)` 或结合意图参数（如转头/眨眼位移估算的出血需求）自动生成精确的 Repair Mask，做到画师零手绘门槛。
    - **原生 PSD 混合模式保留与局部调色**：处理输入 PSD 时需保留剪贴蒙版与 `Multiply`/`Screen` 等混合模式（或仅在生成参照图时烘焙、回贴时还原），并在回贴前考虑遮挡边界邻域的局部色彩匹配（而非整层全局线性拟合）。
    - **可分离的语义级重影检查**：除了静态合图 IoU，应按部件在前端 WebGL/Canvas 预览中提供“一键隐藏上层检视下层补全”和“差异热图（类似 `_qa_look`）”交互，直接让画师确认后发/被遮挡皮肤是否存在重影或脏块。

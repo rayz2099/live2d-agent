@@ -28,7 +28,7 @@ function buildGenericMcpJsonSnippet(mcpUrl: string): string {
   return JSON.stringify(
     {
       mcpServers: {
-        "live2d-agent": {
+        "sekilive": {
           type: "http",
           url: mcpUrl,
         },

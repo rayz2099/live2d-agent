@@ -3,7 +3,9 @@ import { setSettings, settingsStore } from "../../../packages/live2d-editor/src/
 import type { KeyId } from "../../../packages/live2d-editor/src/editor/hotkeys";
 
 /** 快捷键持久化存储键，版本化以便后续平滑演进。 */
-export const KEYBINDINGS_STORAGE_KEY = "live2d-agent:keybindings:v1";
+export const KEYBINDINGS_STORAGE_KEY = "sekilive:keybindings:v1";
+/** 兼容早期版本已保存的用户快捷键，避免升级后丢配置。 */
+const LEGACY_KEYBINDINGS_STORAGE_KEY = "live2d-agent:keybindings:v1";
 
 /** 快捷键作用域：同作用域内禁止重复绑定，跨作用域允许复用同一按键。 */
 export type KeybindingScope = "live2d" | "decompose" | "general";
@@ -286,7 +288,9 @@ function toCubismCombo(binding: string): string {
 function readStoredOverrides(): KeybindingOverrides {
   if (typeof localStorage === "undefined") return {};
   try {
-    const raw = localStorage.getItem(KEYBINDINGS_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(KEYBINDINGS_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_KEYBINDINGS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return {};
@@ -307,8 +311,12 @@ function writeStoredOverrides(overrides: KeybindingOverrides): void {
   if (typeof localStorage === "undefined") return;
   try {
     const keys = Object.keys(overrides);
-    if (keys.length === 0) localStorage.removeItem(KEYBINDINGS_STORAGE_KEY);
-    else localStorage.setItem(KEYBINDINGS_STORAGE_KEY, JSON.stringify(overrides));
+    if (keys.length === 0) {
+      localStorage.removeItem(KEYBINDINGS_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_KEYBINDINGS_STORAGE_KEY);
+    } else {
+      localStorage.setItem(KEYBINDINGS_STORAGE_KEY, JSON.stringify(overrides));
+    }
   } catch {
     // 隐私模式或受限存储下保留内存态即可
   }
