@@ -528,7 +528,7 @@ export function ProvidersTab({
                 <div className="flex gap-1.5">
                   <input
                     aria-label="手动添加模型 ID"
-                    placeholder={`手动输入模型 ID（如 ${inCreateMode ? activePreset.modelPlaceholder : "gpt-5"}）`}
+                    placeholder={`手动输入模型 ID（如 ${inCreateMode ? activePreset.modelPlaceholder : "gpt-6.3"}）`}
                     className={`${COMPACT_INPUT_CLS} flex-1 font-mono text-xs`}
                     value={manualModel}
                     onChange={(e) => setManualModelValue(e.target.value)}
@@ -687,6 +687,7 @@ export function ProvidersTab({
                             })
                           }
                         >
+                          <option value="gemini-interactions">{IMAGE_API_DEFAULTS["gemini-interactions"].label}</option>
                           <option value="openai-images">{IMAGE_API_DEFAULTS["openai-images"].label}</option>
                           <option value="gemini-native">{IMAGE_API_DEFAULTS["gemini-native"].label}</option>
                         </select>

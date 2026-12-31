@@ -23,6 +23,8 @@ import { ModelPicker } from "../settings/model-picker";
 import { ChatController, type Message } from "./chat-model";
 import { RewindMessageButton } from "./chat-rewind-button";
 import { renderMarkdown } from "./markdown";
+import { assessModelBaseline, buildBaselineAckKey, resolveActiveModelInfo } from "./model-baseline";
+import { ModelBaselinePrompt } from "./model-baseline-prompt";
 import type { BusyNotice } from "./project-helpers";
 export interface Attachment { text?: string; image?: ImageOut }
 export interface ChatHandle { attach(value: Attachment): void; focus(): void; abort(): void; }
@@ -523,6 +525,9 @@ export function Chat({
   const [videoBusy, setVideoBusy] = useState(false);
   const [modelBusy, setModelBusy] = useState(false);
   const [modelNote, setModelNote] = useState("");
+  const [ackedBaselineKeys, setAckedBaselineKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [pendingBaseline, setPendingBaseline] = useState<{ key: string; reason: string; bodyText: string; images: ImageOut[] } | null>(null);
+  const modelPickerWrapRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState(""); const [image, enlarge] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [skills, setSkills] = useState<GlobalSkillItem[]>(() => [...BUILTIN_SLASH_COMMANDS]);
@@ -552,6 +557,15 @@ export function Chat({
   const slashMatch = SLASH_QUERY_RE.exec(text);
   const slashQuery = slashMatch ? slashMatch[1]! : null;
   const matchedSkills = slashQuery !== null ? filterGlobalSkills(skills, slashQuery) : [];
+  const activeModel = resolveActiveModelInfo(
+    modelRef,
+    authSettings?.settingsView?.effective.defaultModel,
+    authSettings?.settingsView?.effective.availableModels,
+  );
+  const baselineAckKey = buildBaselineAckKey(activeModel.providerId, activeModel.modelId, activeModel.reasoning);
+  const baselineCheck = assessModelBaseline(activeModel.modelId, activeModel.reasoning);
+  // 切换会话、模型或思考强度后收起旧确认条，避免展示过期的风险提示。
+  useEffect(() => { setPendingBaseline(null); }, [baselineAckKey, id]);
   const sendLocked = !state.connected || !providerConfigured || state.externalBusy;
   const showSlashMenu = !slashDismissed && slashQuery !== null && matchedSkills.length > 0;
   const activeSlashIdx = showSlashMenu ? Math.min(slashIdx, matchedSkills.length - 1) : 0;
@@ -678,6 +692,10 @@ export function Chat({
       if (gen === generation.current) setVideoBusy(false);
     }
   }
+  function dispatchSend(bodyText: string, allImages: ImageOut[]) {
+    if (!chat.send(bodyText, allImages)) return;
+    setText(""); setPending([]); setPendingVideos([]); setError(""); setHistoryIdx(null); draftRef.current = "";
+  }
   function send() {
     if (videoBusy || sendLocked) return;
     const videoNotes = pendingVideos.map(
@@ -685,14 +703,25 @@ export function Chat({
     );
     const bodyText = [...videoNotes, text.trim()].filter(Boolean).join("\n");
     const allImages = [...pending, ...pendingVideos.flatMap(v => [v.contactSheet, ...v.keyframes.slice(0, 2)])];
-    if (chat.send(bodyText, allImages)) {
-      setText("");
-      setPending([]);
-      setPendingVideos([]);
-      setError("");
-      setHistoryIdx(null);
-      draftRef.current = "";
+    if (!bodyText && !allImages.length) return;
+    if (!baselineCheck.recommended && !ackedBaselineKeys.has(baselineAckKey)) {
+      setPendingBaseline({ key: baselineAckKey, reason: baselineCheck.reason ?? "", bodyText, images: allImages });
+      return;
     }
+    dispatchSend(bodyText, allImages);
+  }
+  function handleContinueBaseline() {
+    if (!pendingBaseline) return;
+    const target = pendingBaseline;
+    setAckedBaselineKeys((prev) => new Set(prev).add(target.key));
+    setPendingBaseline(null);
+    dispatchSend(target.bodyText, target.images);
+  }
+  function handleAdjustModel() {
+    setPendingBaseline(null);
+    const picker = modelPickerWrapRef.current?.querySelector("select");
+    if (picker instanceof HTMLSelectElement && !picker.disabled) picker.focus();
+    else if (authSettings) openModelSettings();
   }
   const agentStateText = state.externalBusy
     ? "外部忙碌"
@@ -724,7 +753,7 @@ export function Chat({
       <b className="whitespace-nowrap shrink-0">{engine === "spine-editor" ? "智能助手" : "AI 助手"}</b>
       <span id="agent-state" className="whitespace-nowrap shrink-0 text-[11px] text-muted">{agentStateText}</span>
       {(hasAvailableModels || headerRight) && (
-        <div data-no-drag="true" className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
+        <div ref={modelPickerWrapRef} data-no-drag="true" className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
           {hasAvailableModels && (
             <ModelPicker
               compact
@@ -786,6 +815,9 @@ export function Chat({
       </div>
     )}
     {composerTop}
+    {pendingBaseline && (
+      <ModelBaselinePrompt reason={pendingBaseline.reason} onAdjustModel={handleAdjustModel} onContinue={handleContinueBaseline} />
+    )}
     <div className="relative mx-3 mb-3 shrink-0 rounded-[10px] border border-border-strong bg-background transition-[border-color,box-shadow] focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/12 data-[over=true]:border-primary data-[over=true]:bg-primary-soft" data-over={over} onDragOver={e => { if (sendLocked) return; e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); if (sendLocked) return; void files([...e.dataTransfer.files]); }}>
       {showSlashMenu && (
         <div

@@ -1106,4 +1106,134 @@ describe("LoginGate、5 分区桌面级 SettingsDialog 与工作台模型切换 
     expect(bar.getAttribute("aria-valuenow")).toBe("100");
     await view.findByText(/即将重启 · 即将重启并应用新版本…/);
   });
+
+  test("auto-provider 自动识别来源展示、一键禁用为 null、自定义覆盖预填、单网关 gemini-interactions 与 gpt-6.3 占位符", async () => {
+    const autoSettings = {
+      settings: {
+        providers: {
+          gemini: {
+            id: "gemini",
+            label: "Google 官方",
+            api: "openai-completions",
+            baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+            apiKey: "AIza-secret",
+            reasoning: "medium",
+            contextWindow: 1000000,
+            maxTokens: 65536,
+            models: [{ id: "gemini-nano-banana-3", name: "gemini-nano-banana-3" }],
+          },
+        },
+        mcp: { agentServers: [] },
+      },
+      effective: {
+        defaultModel: { providerId: "gemini", modelId: "gemini-nano-banana-3" },
+        decomposeImage: {
+          api: "gemini-interactions",
+          model: "gemini-nano-banana-3",
+          baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+          apiRevision: "2026-05-20",
+          source: "auto-provider",
+          hasApiKey: true,
+          detectedFromProviderId: "gemini",
+          detectedFromProviderLabel: "Google 官方",
+        },
+        providers: {
+          gemini: {
+            id: "gemini",
+            label: "Google 官方",
+            api: "openai-completions",
+            baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+            apiKey: "AIza-secret",
+            reasoning: "medium",
+            contextWindow: 1000000,
+            maxTokens: 65536,
+            models: [{ id: "gemini-nano-banana-3", name: "gemini-nano-banana-3" }],
+            source: "custom",
+          },
+        },
+        availableModels: [
+          {
+            providerId: "gemini",
+            providerLabel: "Google 官方",
+            modelId: "gemini-nano-banana-3",
+            modelName: "gemini-nano-banana-3",
+            api: "openai-completions",
+            reasoning: "medium",
+            contextWindow: 1000000,
+            maxTokens: 65536,
+            source: "custom",
+          },
+        ],
+        mcp: { agentServers: [], decomposeAccelerators: {}, spine: null },
+      },
+    };
+    let savedBody: Record<string, unknown> | null = null;
+
+    globalThis.fetch = Object.assign(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const path = String(input);
+        if (path === "/api/health") {
+          return Response.json({ mode: "desktop", version: "0.0.9", runtimeEnvRef: "env-v1" });
+        }
+        if (path === "/api/auth/me") return Response.json({ username: "local", authEnabled: false });
+        if (path === "/api/settings" && (!init?.method || init.method === "GET")) {
+          return Response.json(autoSettings);
+        }
+        if (path === "/api/settings" && init?.method === "PUT") {
+          savedBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+          return Response.json(autoSettings);
+        }
+        if (path === "/api/desktop/status") return Response.json(sampleDesktopStatus);
+        if (path === "/api/desktop/update-check") {
+          return Response.json({ hasUpdate: false, currentVersion: "0.0.9", latestVersion: "0.0.9" });
+        }
+        if (path === "/api/skills") return Response.json({ skills: [] });
+        return Response.json({});
+      },
+      { preconnect: originalFetch.preconnect },
+    ) as typeof fetch;
+
+    const view = render(
+      <LoginGate>
+        <DummyApp />
+      </LoginGate>,
+    );
+
+    await view.findByTestId("app-mode");
+    fireEvent.click(view.getByRole("button", { name: "打开设置" }));
+    await view.findByRole("heading", { name: "设置" });
+
+    // 1) 编辑态手动模型占位符为 gpt-6.3，单网关生图协议下拉包含 gemini-interactions
+    const editModelInput = view.getByLabelText("手动添加模型 ID") as HTMLInputElement;
+    expect(editModelInput.placeholder).toContain("gpt-6.3");
+    fireEvent.click(view.getByRole("button", { name: "+ 添加生图模型" }));
+    const provImgApi = view.getByLabelText("生图协议") as HTMLSelectElement;
+    expect(Array.from(provImgApi.options).map((o) => o.value)).toContain("gemini-interactions");
+
+    // 2) 新建态 OpenAI / OpenRouter / 自定义模板占位符为 gpt-6.3
+    fireEvent.click(view.getByRole("button", { name: /添加网关/ }));
+    await view.findByText("新建网关");
+    expect((view.getByLabelText("手动添加模型 ID") as HTMLInputElement).placeholder).toContain("gpt-6.3");
+    fireEvent.click(view.getByRole("button", { name: "OpenRouter" }));
+    expect((view.getByLabelText("手动添加模型 ID") as HTMLInputElement).placeholder).toContain("openai/gpt-6.3");
+    fireEvent.click(view.getByRole("button", { name: "自定义" }));
+    expect((view.getByLabelText("手动添加模型 ID") as HTMLInputElement).placeholder).toContain("gpt-6.3");
+
+    // 3) MCP 页展示 auto-provider 来源信息（含网关名与 baseUrl），支持一键自定义覆盖与禁用
+    fireEvent.click(view.getByRole("button", { name: /MCP 与本地 Agent/ }));
+    const summary = await view.findByTestId("decompose-image-default-summary");
+    expect(summary.textContent).toContain("自动识别自网关「Google 官方」：gemini-interactions · gemini-nano-banana-3");
+    expect(summary.textContent).toContain("https://generativelanguage.googleapis.com/v1beta");
+
+    fireEvent.click(view.getByRole("button", { name: "自定义覆盖" }));
+    expect((view.getByLabelText("协议 (api)") as HTMLSelectElement).value).toBe("gemini-interactions");
+    expect((view.getByLabelText("模型 (model)") as HTMLInputElement).value).toBe("gemini-nano-banana-3");
+    fireEvent.click(view.getByRole("button", { name: "恢复继承" }));
+
+    fireEvent.click(view.getByRole("button", { name: "禁用" }));
+    expect((await view.findByTestId("decompose-image-default-summary")).textContent).toContain("已禁用");
+    fireEvent.click(view.getByRole("button", { name: "保存设置" }));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect((savedBody as { decomposeImage?: unknown } | null)?.decomposeImage).toBeNull();
+  });
 });

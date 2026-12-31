@@ -108,8 +108,10 @@ export interface EffectiveDecomposeImageView {
   model: string;
   baseUrl?: string;
   apiRevision?: string;
-  source: ConfigSource | "provider";
+  source: ConfigSource | "provider" | "auto-provider";
   hasApiKey: boolean;
+  detectedFromProviderId?: string;
+  detectedFromProviderLabel?: string;
 }
 
 /** GET /api/settings 返回的完整视图：既保留用户自身覆写，也展开与系统预设合并后的运行视图。 */

@@ -11,7 +11,11 @@ import type {
 } from "../config";
 import type { AcceleratorConfig, DecomposeEngineCategory } from "../decompose/types";
 import type { ModelRef } from "../session/store";
-import { IMAGE_API_DEFAULTS } from "./image-defaults";
+import {
+  IMAGE_API_DEFAULTS,
+  autoDetectDecomposeImageFromProviders,
+  isGoogleGeminiHost,
+} from "./image-defaults";
 import type {
   AvailableModelOption,
   EffectiveAcceleratorView,
@@ -623,7 +627,7 @@ export class SettingsStore {
       };
     }
 
-    const decomposeImage = this.buildDecomposeImageView(settings);
+    const decomposeImage = this.buildDecomposeImageView(settings, providers, defaultModel);
 
     return {
       settings,
@@ -642,8 +646,13 @@ export class SettingsStore {
   }
 
   /** 返回脱敏的拆图专用生图模型视图（严禁向前端回传 apiKey 明文）。 */
-  private buildDecomposeImageView(settings: UserSettings): EffectiveDecomposeImageView | undefined {
-    if (settings.decomposeImage && settings.decomposeImage !== null) {
+  private buildDecomposeImageView(
+    settings: UserSettings,
+    providers: Record<string, EffectiveProviderView>,
+    defaultModel?: ModelRef,
+  ): EffectiveDecomposeImageView | undefined {
+    if (settings.decomposeImage === null) return undefined;
+    if (settings.decomposeImage) {
       return {
         api: settings.decomposeImage.api,
         model: settings.decomposeImage.model,
@@ -653,7 +662,7 @@ export class SettingsStore {
         hasApiKey: Boolean(settings.decomposeImage.apiKey),
       };
     }
-    if (settings.decomposeImage !== null && this.cfg.decompose?.image) {
+    if (this.cfg.decompose?.image) {
       const sysImg = this.cfg.decompose.image;
       return {
         api: sysImg.api,
@@ -662,6 +671,17 @@ export class SettingsStore {
         ...(sysImg.apiRevision ? { apiRevision: sysImg.apiRevision } : {}),
         source: "system",
         hasApiKey: Boolean(sysImg.apiKey),
+      };
+    }
+    const activeProv = defaultModel ? providers[defaultModel.providerId] : undefined;
+    if (activeProv?.image) {
+      return {
+        api: activeProv.image.api,
+        model: activeProv.image.model,
+        ...(activeProv.image.baseUrl ? { baseUrl: activeProv.image.baseUrl } : {}),
+        ...(activeProv.image.apiRevision ? { apiRevision: activeProv.image.apiRevision } : {}),
+        source: "provider",
+        hasApiKey: Boolean(activeProv.image.apiKey ?? activeProv.apiKey),
       };
     }
     if (this.cfg.image) {
@@ -673,7 +693,18 @@ export class SettingsStore {
         hasApiKey: Boolean(this.cfg.image.apiKey),
       };
     }
-    return undefined;
+    const detected = autoDetectDecomposeImageFromProviders(providers, defaultModel?.providerId);
+    if (!detected) return undefined;
+    return {
+      api: detected.image.api,
+      model: detected.image.model,
+      baseUrl: detected.image.baseUrl,
+      ...(detected.image.apiRevision ? { apiRevision: detected.image.apiRevision } : {}),
+      source: "auto-provider",
+      hasApiKey: true,
+      detectedFromProviderId: detected.providerId,
+      detectedFromProviderLabel: detected.providerLabel,
+    };
   }
 
   /**
@@ -688,11 +719,11 @@ export class SettingsStore {
     const merged = this.mergeProviders(settings);
     if (merged.gemini?.apiKey) return { apiKey: merged.gemini.apiKey };
     for (const prov of Object.values(merged)) {
-      if (prov.apiKey && prov.baseUrl.includes("generativelanguage.googleapis.com")) {
+      if (prov.apiKey && isGoogleGeminiHost(prov.baseUrl)) {
         return { apiKey: prov.apiKey };
       }
     }
-    if (activeProvider?.apiKey && activeProvider.baseUrl.includes("generativelanguage.googleapis.com")) {
+    if (activeProvider?.apiKey && isGoogleGeminiHost(activeProvider.baseUrl)) {
       return { apiKey: activeProvider.apiKey };
     }
     return undefined;
@@ -709,7 +740,8 @@ export class SettingsStore {
     activeProvider?: ProviderConfig,
   ): Promise<{ image?: ImageConfig; source?: string }> {
     const settings = await this.readUserSettings(username);
-    if (settings.decomposeImage && settings.decomposeImage !== null) {
+    if (settings.decomposeImage === null) return {};
+    if (settings.decomposeImage) {
       const d = settings.decomposeImage;
       const base = this.cfg.decompose?.image ?? providerImage ?? this.cfg.image;
       const isGeminiApi = d.api === "gemini-interactions" || d.api === "gemini-native";
@@ -756,7 +788,7 @@ export class SettingsStore {
         source: "user-decompose",
       };
     }
-    if (settings.decomposeImage !== null && this.cfg.decompose?.image) {
+    if (this.cfg.decompose?.image) {
       return { image: this.cfg.decompose.image, source: "system-decompose" };
     }
     if (providerImage) {
@@ -764,6 +796,16 @@ export class SettingsStore {
     }
     if (this.cfg.image) {
       return { image: this.cfg.image, source: "system" };
+    }
+    if (settings.decomposeImage === undefined) {
+      const merged = this.mergeProviders(settings);
+      const preferredId = activeProvider
+        ? Object.values(merged).find(
+            (p) => p.baseUrl === activeProvider.baseUrl && p.apiKey === activeProvider.apiKey,
+          )?.id ?? settings.defaultModel?.providerId
+        : settings.defaultModel?.providerId;
+      const detected = autoDetectDecomposeImageFromProviders(merged, preferredId);
+      if (detected) return { image: detected.image, source: "auto-provider" };
     }
     return {};
   }

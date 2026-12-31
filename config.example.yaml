@@ -25,7 +25,7 @@ providers:
     api: openai-responses
     baseUrl: https://api.openai.com/v1
     apiKey: $OPENAI_API_KEY
-    model: gpt-5
+    model: gpt-6.3
     reasoning: medium
     contextWindow: 1000000
     maxTokens: 128000

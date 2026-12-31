@@ -227,3 +227,28 @@ desktop-pack *args:
 # Build macOS arm64 Lite App installer (.dmg + .zip)
 pack-desktop-mac:
     mise exec -- bun run scripts/pack-desktop.ts --mac
+
+# Symlink repo .agents/skills/sekilive* into ~/.agents/skills/ (idempotent, never touches unrelated skills)
+install-skills:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    src_dir="$(pwd)/.agents/skills"
+    dst_dir="$HOME/.agents/skills"
+    mkdir -p "$dst_dir"
+    count=0
+    for skill in "$src_dir"/sekilive*; do
+        [ -d "$skill" ] || continue
+        name="$(basename "$skill")"
+        target="$dst_dir/$name"
+        if [ -e "$target" ] && [ ! -L "$target" ]; then
+            echo "Refusing to overwrite non-symlink path: $target" >&2
+            exit 1
+        fi
+        ln -sfn "$skill" "$target"
+        echo "Linked $target -> $skill"
+        count=$((count + 1))
+    done
+    if [ "$count" -eq 0 ]; then
+        echo "No sekilive* skills found in $src_dir" >&2
+        exit 1
+    fi

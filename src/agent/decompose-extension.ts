@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { formatPsdInspectResult } from "./psd-inspect-format";
 import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -16,7 +17,7 @@ import { registerDecomposePixelTools } from "./decompose-pixel-tools";
 import { registerDecomposeRefineTools } from "./decompose-refine-tools";
 import { registerDecomposeScriptTool } from "./decompose-script-tool";
 import type { MaskStroke } from "../inpaint/raster-ops";
-import type { PsdDocEditOp } from "../psd-doc";
+import { isPngBytes, type PsdDocEditOp } from "../psd-doc";
 
 export interface PublishToEngineDetailedResult {
   psdPath: string;
@@ -65,6 +66,76 @@ export function isBlockingJointAuditIssue(msg: string): boolean {
   return false;
 }
 
+/** 解码 base64 或 data URL 为 PNG 字节并校验魔数，拒绝非法或空输入。 */
+function decodePngBase64(raw: string, opName: string): Uint8Array {
+  const trimmed = raw.trim();
+  if (!trimmed) throw new Error(`${opName}: pixels_base64 不能为空`);
+  const payload = trimmed.includes(",") ? trimmed.slice(trimmed.indexOf(",") + 1).trim() : trimmed;
+  if (!payload) throw new Error(`${opName}: pixels_base64 内容为空`);
+  const bytes = new Uint8Array(Buffer.from(payload, "base64"));
+  if (bytes.byteLength === 0 || !isPngBytes(bytes)) {
+    throw new Error(`${opName}: pixels_base64 不是有效的 PNG 字节数据`);
+  }
+  return bytes;
+}
+
+/** 从磁盘读取 PNG 文件字节，路径不存在、非普通文件或非 PNG 时显式报错。 */
+async function readPngFile(filePath: string, opName: string): Promise<Uint8Array> {
+  const trimmed = filePath.trim();
+  if (!trimmed || trimmed.includes("\0")) {
+    throw new Error(`${opName}: file_path 非法或为空`);
+  }
+  let info: Awaited<ReturnType<typeof stat>>;
+  try {
+    info = await stat(trimmed);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    throw new Error(`${opName}: 无法访问 file_path「${trimmed}」${code ? ` (${code})` : ""}`);
+  }
+  if (!info.isFile()) {
+    throw new Error(`${opName}: file_path「${trimmed}」不是普通文件`);
+  }
+  const bytes = new Uint8Array(await Bun.file(trimmed).bytes());
+  if (bytes.byteLength === 0 || !isPngBytes(bytes)) {
+    throw new Error(`${opName}: file_path「${trimmed}」不是有效的 PNG 文件`);
+  }
+  return bytes;
+}
+
+/** 将 MCP 编辑算子中的 file_path / pixels_base64 转换为与 HTTP routes.ts 一致的 Uint8Array PNG 载荷。 */
+async function normalizePsdEditOps(rawOps: Array<Record<string, unknown>>): Promise<PsdDocEditOp[]> {
+  const out: PsdDocEditOp[] = [];
+  for (let i = 0; i < rawOps.length; i++) {
+    const raw = rawOps[i]!;
+    const opName = String(raw.op ?? "");
+    if (opName !== "add_layer" && opName !== "replace_layer_pixels") {
+      out.push(raw as unknown as PsdDocEditOp);
+      continue;
+    }
+    const label = `ops[${i}](${opName})`;
+    const hasFilePath = typeof raw.file_path === "string";
+    const hasBase64 = typeof raw.pixels_base64 === "string";
+    if (hasFilePath === hasBase64) {
+      throw new Error(`${label}: 必须且只能提供 file_path 或 pixels_base64 之一`);
+    }
+    if (typeof raw.left !== "number" || !Number.isInteger(raw.left) || typeof raw.top !== "number" || !Number.isInteger(raw.top)) {
+      throw new Error(`${label}: left 与 top 必须是整数`);
+    }
+    if (opName === "add_layer" && (typeof raw.name !== "string" || !raw.name.trim())) {
+      throw new Error(`${label}: add_layer 必须提供非空 name`);
+    }
+    if (opName === "replace_layer_pixels" && (typeof raw.lyid !== "number" || !Number.isInteger(raw.lyid) || raw.lyid < 1)) {
+      throw new Error(`${label}: replace_layer_pixels 必须提供正整数 lyid`);
+    }
+    const pixels = hasFilePath
+      ? await readPngFile(raw.file_path as string, label)
+      : decodePngBase64(raw.pixels_base64 as string, label);
+    const { file_path: _fp, pixels_base64: _b64, ...rest } = raw;
+    out.push({ ...rest, op: opName, pixels } as unknown as PsdDocEditOp);
+  }
+  return out;
+}
+
 export function createDecomposeExtension(deps: DecomposeExtDeps): ExtensionFactory {
   const { sessionId, service, onPublishToEngine } = deps;
 
@@ -101,12 +172,14 @@ export function createDecomposeExtension(deps: DecomposeExtDeps): ExtensionFacto
     name: "psd_edit_doc",
     label: "原子编辑 PSD 图层树与像素结构",
     description:
-      "在编辑态 PSD 上按序执行一组可组合算子并生成新不可变修订。支持算子：rename_node、set_layer_props、move_nodes、create_group、duplicate_layer、delete_nodes、split_connected、split_polygon、merge_layers、flatten_group、flip_canvas_horizontal（整画布与全部图层水平镜像翻转）。所有节点均按稳定正整数 lyid 引用。",
+      "在编辑态 PSD 上按序执行一组可组合算子并生成新不可变修订。支持算子：add_layer、replace_layer_pixels（二者需且仅需传 file_path 或 pixels_base64 之一，且须为合法 PNG）、rename_node、set_layer_props、move_nodes、create_group、duplicate_layer、delete_nodes、split_connected、split_polygon、merge_layers、flatten_group、flip_canvas_horizontal（整画布与全部图层水平镜像翻转）。所有节点均按稳定正整数 lyid 引用。",
     parameters: Type.Object({
       ops: Type.Array(
         Type.Object(
           {
             op: Type.Union([
+              Type.Literal("add_layer"),
+              Type.Literal("replace_layer_pixels"),
               Type.Literal("rename_node"),
               Type.Literal("set_layer_props"),
               Type.Literal("move_nodes"),
@@ -119,6 +192,8 @@ export function createDecomposeExtension(deps: DecomposeExtDeps): ExtensionFacto
               Type.Literal("flatten_group"),
               Type.Literal("flip_canvas_horizontal"),
             ]),
+            file_path: Type.Optional(Type.String({ description: "add_layer / replace_layer_pixels 可选：本地 PNG 文件路径" })),
+            pixels_base64: Type.Optional(Type.String({ description: "add_layer / replace_layer_pixels 可选：PNG base64 或 data URL" })),
             lyid: Type.Optional(Type.Integer({ minimum: 1 })),
             lyids: Type.Optional(Type.Array(Type.Integer({ minimum: 1 }))),
             groupLyid: Type.Optional(Type.Integer({ minimum: 1 })),
@@ -158,7 +233,7 @@ export function createDecomposeExtension(deps: DecomposeExtDeps): ExtensionFacto
     }),
     async execute(_id, params) {
       await ensureInitialized(service);
-      const ops = params.ops as unknown as PsdDocEditOp[];
+      const ops = await normalizePsdEditOps(params.ops as unknown as Array<Record<string, unknown>>);
       const res = await service.applyPsdOps(ops, params.summary);
       const text = JSON.stringify(
         {

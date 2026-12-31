@@ -259,20 +259,31 @@ export function McpTab({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <div className="font-semibold text-foreground">拆图生图引擎</div>
-            {!decomposeImage && (
+            {decomposeImage === null ? (
+              <span
+                className="text-[11px] text-subtle"
+                data-testid="decompose-image-default-summary"
+              >
+                已禁用（点击「恢复自动识别」或「自定义覆盖」重新启用）
+              </span>
+            ) : !decomposeImage ? (
               <span
                 className={
                   effectiveDecomposeImage
-                    ? "font-mono text-[11px] text-muted"
+                    ? effectiveDecomposeImage.source === "auto-provider"
+                      ? "font-mono text-[11px] text-success"
+                      : "font-mono text-[11px] text-muted"
                     : "text-[11px] text-warning"
                 }
                 data-testid="decompose-image-default-summary"
               >
                 {effectiveDecomposeImage
-                  ? `继承：${effectiveDecomposeImage.api} · ${effectiveDecomposeImage.model}`
+                  ? effectiveDecomposeImage.source === "auto-provider"
+                    ? `自动识别自网关「${effectiveDecomposeImage.detectedFromProviderLabel || effectiveDecomposeImage.detectedFromProviderId || "未知"}」：${effectiveDecomposeImage.api} · ${effectiveDecomposeImage.model}${effectiveDecomposeImage.baseUrl ? ` (${effectiveDecomposeImage.baseUrl})` : ""}`
+                    : `继承：${effectiveDecomposeImage.api} · ${effectiveDecomposeImage.model}`
                   : "未配置（点击「自定义覆盖」并填写 API Key 后启用）"}
               </span>
-            )}
+            ) : null}
           </div>
           {decomposeImage ? (
             <Button
@@ -283,15 +294,59 @@ export function McpTab({
             >
               恢复继承
             </Button>
+          ) : decomposeImage === null ? (
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-7 px-2 text-[11px]"
+                onClick={() => onChangeDecomposeImage(undefined)}
+              >
+                恢复自动识别
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => onChangeDecomposeImage(createDefaultImageConfig())}
+              >
+                自定义覆盖
+              </Button>
+            </div>
           ) : (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-7 px-2.5 text-[11px]"
-              onClick={() => onChangeDecomposeImage(createDefaultImageConfig())}
-            >
-              自定义覆盖
-            </Button>
+            <div className="flex items-center gap-1.5">
+              {effectiveDecomposeImage?.source === "auto-provider" && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-7 px-2 text-[11px] text-danger"
+                  onClick={() => onChangeDecomposeImage(null)}
+                >
+                  禁用
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() =>
+                  onChangeDecomposeImage(
+                    effectiveDecomposeImage?.source === "auto-provider"
+                      ? {
+                          api: effectiveDecomposeImage.api,
+                          model: effectiveDecomposeImage.model,
+                          ...(effectiveDecomposeImage.baseUrl ? { baseUrl: effectiveDecomposeImage.baseUrl } : {}),
+                          ...(effectiveDecomposeImage.apiRevision
+                            ? { apiRevision: effectiveDecomposeImage.apiRevision }
+                            : {}),
+                        }
+                      : createDefaultImageConfig(),
+                  )
+                }
+              >
+                自定义覆盖
+              </Button>
+            </div>
           )}
         </div>
         {decomposeImage && (

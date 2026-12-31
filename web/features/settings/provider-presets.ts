@@ -22,7 +22,7 @@ export const GATEWAY_PRESETS: readonly GatewayPreset[] = [
     defaultLabel: "OpenAI",
     api: "openai-responses",
     baseUrl: "https://api.openai.com/v1",
-    modelPlaceholder: "gpt-5",
+    modelPlaceholder: "gpt-6.3",
   },
   {
     key: "gemini",
@@ -46,7 +46,7 @@ export const GATEWAY_PRESETS: readonly GatewayPreset[] = [
     defaultLabel: "OpenRouter",
     api: "openai-completions",
     baseUrl: "https://openrouter.ai/api/v1",
-    modelPlaceholder: "openai/gpt-5",
+    modelPlaceholder: "openai/gpt-6.3",
   },
   {
     key: "local",
@@ -62,7 +62,7 @@ export const GATEWAY_PRESETS: readonly GatewayPreset[] = [
     defaultLabel: "",
     api: "openai-completions",
     baseUrl: "",
-    modelPlaceholder: "gpt-5",
+    modelPlaceholder: "gpt-6.3",
   },
 ];
 

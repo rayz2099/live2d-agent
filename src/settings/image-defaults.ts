@@ -1,5 +1,5 @@
-import type { ImageProviderApi } from "../config";
-import type { UserProviderImageConfig } from "./types";
+import type { ImageConfig, ImageProviderApi } from "../config";
+import type { EffectiveProviderView, UserProviderImageConfig } from "./types";
 
 export interface ImageApiDefaultSpec {
   api: ImageProviderApi;
@@ -84,4 +84,96 @@ export function switchImageConfigApi(
     baseUrl,
     apiRevision,
   };
+}
+
+/** 判定模型 ID 是否为支持原生多层透明 RGBA 拆层的 Nano Banana 系列。 */
+export function isInteractionsModelId(modelId: string): boolean {
+  return /^(?:gemini-)?nano-banana-/i.test(modelId.trim());
+}
+
+/** 将网关 baseUrl（可能带 /openai、/interactions、/v1 等后缀）归一化为 Interactions API 所需的 .../v1beta。 */
+export function normalizeInteractionsBaseUrl(baseUrl: string): string {
+  let clean = baseUrl.trim().replace(/\/+$/, "");
+  if (!clean) return IMAGE_API_DEFAULTS["gemini-interactions"].baseUrl;
+  while (true) {
+    const next = clean
+      .replace(/\/(openai|interactions)$/i, "")
+      .replace(/\/v1$/i, "")
+      .replace(/\/+$/, "");
+    if (next === clean) break;
+    clean = next;
+  }
+  return /\/v1beta$/i.test(clean) ? clean : `${clean}/v1beta`;
+}
+
+/** 校验 URL hostname 是否为官方 Google Gemini API 域名，防止查询参数伪造误判。 */
+export function isGoogleGeminiHost(baseUrl: string): boolean {
+  try {
+    return new URL(baseUrl.trim()).hostname.toLowerCase() === "generativelanguage.googleapis.com";
+  } catch {
+    return false;
+  }
+}
+
+export interface AutoDetectedDecomposeImage {
+  image: ImageConfig;
+  providerId: string;
+  providerLabel: string;
+}
+
+/**
+ * 自动探测可用的 gemini-interactions 生图配置：
+ * 规则 A 匹配显式声明 Nano Banana 模型且有密钥的网关；
+ * 规则 B 仅对官方 Google Gemini 域名回落默认模型，避免误猜普通第三方 /v1 中转。
+ */
+export function autoDetectDecomposeImageFromProviders(
+  providers: Record<string, EffectiveProviderView>,
+  preferredProviderId?: string,
+): AutoDetectedDecomposeImage | undefined {
+  const ordered: EffectiveProviderView[] = [];
+  const seen = new Set<string>();
+  const push = (p?: EffectiveProviderView) => {
+    if (!p || seen.has(p.id)) return;
+    seen.add(p.id);
+    ordered.push(p);
+  };
+  if (preferredProviderId) push(providers[preferredProviderId]);
+  push(providers.gemini);
+  for (const p of Object.values(providers)) push(p);
+
+  const spec = IMAGE_API_DEFAULTS["gemini-interactions"];
+  for (const p of ordered) {
+    const apiKey = p.apiKey?.trim();
+    const hit = apiKey ? p.models.find((m) => isInteractionsModelId(m.id)) : undefined;
+    if (!apiKey || !hit) continue;
+    return {
+      image: {
+        api: "gemini-interactions",
+        model: hit.id,
+        baseUrl: normalizeInteractionsBaseUrl(p.baseUrl),
+        apiKey,
+        apiRevision: spec.apiRevision,
+        headers: p.headers ? { ...p.headers } : {},
+      },
+      providerId: p.id,
+      providerLabel: p.label || p.id,
+    };
+  }
+  for (const p of ordered) {
+    const apiKey = p.apiKey?.trim();
+    if (!apiKey || !isGoogleGeminiHost(p.baseUrl)) continue;
+    return {
+      image: {
+        api: "gemini-interactions",
+        model: spec.model,
+        baseUrl: spec.baseUrl,
+        apiKey,
+        apiRevision: spec.apiRevision,
+        headers: p.headers ? { ...p.headers } : {},
+      },
+      providerId: p.id,
+      providerLabel: p.label || p.id,
+    };
+  }
+  return undefined;
 }

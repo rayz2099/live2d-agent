@@ -54,6 +54,28 @@ curl -fsSL https://raw.githubusercontent.com/rayz2099/sekilive/master/scripts/in
 
 ---
 
+## Agent Skills (`agy` / Antigravity) & Direct `/mcp`
+
+SekiLive ships 4 concise, executable skills under `.agents/skills/` for external agents such as **`agy` / Antigravity**, allowing end-to-end driving **without configuring a built-in LLM `provider`** in `config.yaml`:
+
+| Skill | Purpose |
+| --- | --- |
+| `sekilive` | Health probe (`/api/health`), automatic desktop GUI launch, `/mcp` setup, `project_create`, and routing |
+| `sekilive-decompose` | Commercial 30–40 layer decomposition, built-in `/v1beta/interactions` auto-detection or external PNG ingestion via `psd_edit_doc` (`add_layer` / `replace_layer_pixels`), RSI audit & publish |
+| `sekilive-live2d` | Live2D Cubism 5.3 rigging, physics, 9-grid QA (≥ 80), `.cmo3`/`.can3`/`.moc3` & WebM Alpha / MP4 / GIF delivery |
+| `sekilive-spine` | Spine 4.2 PSD sync, ground-aligned Auto-Rig, IK & weights, 8-phase audit (0 penetration / 0 warnings), bundle & video export |
+
+Install all 4 skills into `~/.agents/skills/` with one idempotent command (only links `sekilive*` entries and leaves unrelated skills untouched):
+
+```bash
+just install-skills
+```
+
+- **Zero built-in LLM required**: External agents connect directly to `http://127.0.0.1:10800/mcp` and operate live editors through `project_create` / `project_call` / `job_wait`.
+- **Auto-detected `/v1beta/interactions`**: When a native Gemini Interactions image endpoint is configured, `decompose_auto_pipeline(backend="auto")` automatically routes multi-layer transparent RGBA decomposition through `POST /v1beta/interactions` with strict PNG, alpha, and checkerboard gates.
+
+---
+
 ## Quick Start (Development & Self-Hosted Server)
 
 ### Prerequisites
