@@ -42,11 +42,18 @@ export function DecomposePipelinePane({
   const [tier, setTier] = useState<PipelineTier>("standard");
   const [backend, setBackend] = useState<PipelineBackend>("auto");
   const [bypassCache, setBypassCache] = useState(false);
-  const [job, setJob] = useState<PipelineJobView | null>(null);
+  const [job, setJob] = useState<PipelineJobView | null>(() => ctrl.state?.activePipelineJob ?? null);
   const [audit, setAudit] = useState<L2dAuditReportView | null>(null);
   const [diagUrl, setDiagUrl] = useState<string | null>(null);
   const [busyLocal, setBusyLocal] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  // 切回已存在后台流水线任务的项目时自动恢复轮询与进度展示
+  useEffect(() => {
+    const activeJob = ctrl.state?.activePipelineJob;
+    if (!activeJob) return;
+    setJob((prev) => (prev && prev.jobId === activeJob.jobId ? prev : activeJob));
+  }, [ctrl.state?.activePipelineJob]);
 
   const running = Boolean(job && (job.status === "queued" || job.status === "running"));
   const hasMingAcc = (ctrl.state?.accelerators.length ?? 0) > 0;

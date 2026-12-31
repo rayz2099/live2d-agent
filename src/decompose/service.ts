@@ -28,7 +28,7 @@ import { computeLocalBleedFill } from "./local-bleed-inpaint";
 import { rasterizeGeometryMask } from "./layer-cleanup";
 import { convertBbox1000ToCanvasRect, globalDecomposeAccelJobs } from "./accel-jobs";
 import { DecomposeDiskCache } from "./dag-cache";
-import type { DagPipelineResult, PipelineJobView, RunDagPipelineInput } from "./dag-pipeline";
+import { globalDecomposePipelineJobs, type DagPipelineResult, type PipelineJobView, type RunDagPipelineInput } from "./dag-pipeline";
 import {
   auditL2dForService,
   cancelPipelineJobStrict,
@@ -402,6 +402,7 @@ export class DecomposeService {
         accelerators: accNames,
         imageProvider: this.describeImageProvider(),
         activeAccelJob: globalDecomposeAccelJobs.getActiveForSession(this.sessionId),
+        activePipelineJob: globalDecomposePipelineJobs.getActiveForSession(this.sessionId),
       };
     }
 
@@ -431,6 +432,7 @@ export class DecomposeService {
       accelerators: accNames,
       imageProvider: this.describeImageProvider(),
       activeAccelJob: globalDecomposeAccelJobs.getActiveForSession(this.sessionId),
+      activePipelineJob: globalDecomposePipelineJobs.getActiveForSession(this.sessionId),
     };
   }
 

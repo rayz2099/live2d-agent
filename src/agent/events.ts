@@ -13,6 +13,7 @@ export type ClientEvent =
   | { type: "status"; busy: boolean; phase?: string; startedAt?: number | null }
   | { type: "note"; text: string }
   | { type: "session_cleared"; resetMemory: boolean; memoryUpdated: boolean; note: string }
+  | { type: "history_rewound"; history: HistoryItem[]; rewoundText: string; userIndex: number }
   | { type: "compaction_start"; reason: "manual" | "threshold" | "overflow" }
   | {
       type: "compaction_end";

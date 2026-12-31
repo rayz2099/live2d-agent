@@ -202,6 +202,8 @@ export interface AcceleratorJobView {
   finishedAt?: string;
 }
 
+import type { PipelineJobView } from "./decompose-pipeline-api";
+
 /** 拆图工作台前端消费的完整会话视图快照。 */
 export interface DecomposeStateView {
   sessionId: string;
@@ -222,6 +224,7 @@ export interface DecomposeStateView {
   accelerators: string[];
   imageProvider?: { api: string; model: string; source: string } | null;
   activeAccelJob?: AcceleratorJobView | null;
+  activePipelineJob?: PipelineJobView | null;
 }
 
 export interface SessionImageItem {
@@ -486,7 +489,8 @@ export async function fetchDecomposeState(
   signal?: AbortSignal,
 ): Promise<DecomposeStateView> {
   const url = sessionBase(sessionId);
-  const raw = await decomposeRequest<unknown>(url, { signal });
+  // 禁用浏览器与 Electron HTTP 缓存，避免后台修订推进后重复命中旧 revId。
+  const raw = await decomposeRequest<unknown>(url, { signal, cache: "no-store" });
   return assertStateView(raw);
 }
 
@@ -600,7 +604,10 @@ export async function getAccelerateJob(
   signal?: AbortSignal,
 ): Promise<{ job: AcceleratorJobView; state?: DecomposeStateView }> {
   const url = `${sessionBase(sessionId)}/accelerate/jobs/${encodeURIComponent(jobId)}`;
-  const res = await decomposeRequest<{ job: AcceleratorJobView; state?: unknown }>(url, { signal });
+  const res = await decomposeRequest<{ job: AcceleratorJobView; state?: unknown }>(url, {
+    signal,
+    cache: "no-store",
+  });
   return {
     job: res.job,
     ...(res.state ? { state: assertStateView(res.state) } : {}),
@@ -765,7 +772,7 @@ export async function fetchSessionImages(
 ): Promise<SessionImageItem[]> {
   const encId = encodeURIComponent(sessionId);
   const url = `/api/sessions/${encId}/images`;
-  const res = await decomposeRequest<{ images?: unknown }>(url, { signal });
+  const res = await decomposeRequest<{ images?: unknown }>(url, { signal, cache: "no-store" });
   if (!Array.isArray(res.images)) {
     throw new Error("参考图接口响应格式非法：缺少 images 数组");
   }

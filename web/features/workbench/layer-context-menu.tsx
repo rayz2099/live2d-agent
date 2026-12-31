@@ -8,12 +8,35 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 
 const MENU_MARGIN = 8;
 const NOTICE_DURATION_MS = 2200;
+
+/**
+ * 计算右键菜单的安全定位：靠近视口右边缘或底部时优先向左/向上翻折，
+ * 再钳制在安全边距内，避免被窗口边框裁切。
+ */
+export function computeContextMenuPosition(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  vw: number,
+  vh: number,
+  margin = MENU_MARGIN,
+): { left: number; top: number } {
+  const safeVw = Math.max(vw, width + margin * 2);
+  const safeVh = Math.max(vh, height + margin * 2);
+  const rawLeft = x + width + margin > safeVw ? x - width : x;
+  const rawTop = y + height + margin > safeVh ? y - height : y;
+  const left = Math.max(margin, Math.min(safeVw - width - margin, rawLeft));
+  const top = Math.max(margin, Math.min(safeVh - height - margin, rawTop));
+  return { left: Math.round(left), top: Math.round(top) };
+}
 
 export type LayerContextMenuItem =
   | {
@@ -115,10 +138,10 @@ export function LayerCopyNoticePill({ notice }: { notice: LayerCopyNotice | null
     <div
       data-testid="ps-layer-copy-notice"
       role={notice.kind === "error" ? "alert" : "status"}
-      className={`pointer-events-none fixed bottom-8 left-1/2 z-[1240] max-w-[min(420px,calc(100vw-32px))] -translate-x-1/2 truncate rounded-xl border px-3 py-1.5 text-[11px] font-medium shadow-lg backdrop-blur ${
+      className={`pointer-events-none fixed bottom-8 left-1/2 z-[1240] box-border max-w-[min(420px,calc(100vw-32px))] -translate-x-1/2 truncate rounded-xl border px-3 py-1.5 font-sans text-[11px] font-medium shadow-lg backdrop-blur ${
         notice.kind === "error"
           ? "border-danger/40 bg-danger-soft text-danger"
-          : "border-border-strong bg-panel/95 text-foreground"
+          : "border-border-strong bg-background/95 text-foreground"
       }`}
     >
       {notice.text}
@@ -217,28 +240,39 @@ export function LayerContextMenuOverlay({
 
   useLayoutEffect(() => {
     if (!state || !menuRef.current) return;
-    const rect = menuRef.current.getBoundingClientRect();
-    const vw = window.innerWidth || 1280;
-    const vh = window.innerHeight || 720;
-    const left = Math.max(MENU_MARGIN, Math.min(vw - rect.width - MENU_MARGIN, state.x));
-    const top = Math.max(MENU_MARGIN, Math.min(vh - rect.height - MENU_MARGIN, state.y));
-    setPos({ left: Math.round(left), top: Math.round(top) });
+    const el = menuRef.current;
+    const rect = el.getBoundingClientRect();
+    const width = rect.width || el.offsetWidth || 196;
+    const height = rect.height || el.offsetHeight || 160;
+    const docW = typeof document !== "undefined" ? document.documentElement?.clientWidth || 0 : 0;
+    const docH = typeof document !== "undefined" ? document.documentElement?.clientHeight || 0 : 0;
+    const vw = docW > 0 && window.innerWidth > 0 ? Math.min(window.innerWidth, docW) : (window.innerWidth || docW || 1280);
+    const vh = docH > 0 && window.innerHeight > 0 ? Math.min(window.innerHeight, docH) : (window.innerHeight || docH || 720);
+    setPos(computeContextMenuPosition(state.x, state.y, width, height, vw, vh, MENU_MARGIN));
   }, [state]);
 
   if (!state) return null;
+
+  // portal 挂载在 document.body（#root 外），须显式重置 border/background/font，避免无 preflight 时退回浏览器默认粗边框按钮。
+  const menuStyle = {
+    left: pos.left,
+    top: pos.top,
+    WebkitAppRegion: "no-drag",
+  } as CSSProperties;
 
   const node = (
     <div
       ref={menuRef}
       role="menu"
       data-testid="ps-layer-context-menu"
-      style={{ left: pos.left, top: pos.top }}
+      data-no-drag="true"
+      style={menuStyle}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-[1250] min-w-[176px] max-w-[260px] rounded-xl border border-border-strong bg-panel/98 p-1 text-xs text-foreground shadow-xl backdrop-blur-md select-none"
+      className="fixed z-[1250] box-border min-w-[184px] max-w-[260px] rounded-xl border border-border bg-background/95 p-1 font-sans text-xs text-foreground shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)] backdrop-blur-md select-none"
     >
       {state.items.map((item, idx) => {
         if (item.kind === "separator") {
-          return <div key={item.id} role="separator" className="mx-1.5 my-1 h-px bg-border" />;
+          return <div key={item.id} role="separator" className="mx-1.5 my-1 h-px border-0 bg-border" />;
         }
         const active = idx === activeIdx && !item.disabled;
         return (
@@ -255,22 +289,22 @@ export function LayerContextMenuOverlay({
               onClose();
               item.onSelect();
             }}
-            className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-[11.5px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+            className={`box-border flex w-full cursor-pointer appearance-none items-center gap-2 rounded-lg border-0 px-2.5 py-1.5 text-left font-sans text-[12px] leading-snug outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               item.danger
                 ? active
                   ? "bg-danger-soft text-danger"
-                  : "text-danger hover:bg-danger-soft"
+                  : "bg-transparent text-danger hover:bg-danger-soft"
                 : active
-                  ? "bg-primary-soft text-primary-ink"
-                  : "text-foreground hover:bg-primary-soft hover:text-primary-ink"
+                  ? "bg-slate-100 text-slate-900"
+                  : "bg-transparent text-foreground hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
-            <span className="inline-flex size-3.5 shrink-0 items-center justify-center opacity-85">
+            <span className="inline-flex size-3.5 shrink-0 items-center justify-center opacity-80">
               {item.icon ?? null}
             </span>
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
             {item.shortcut && (
-              <kbd className="ml-auto shrink-0 font-mono text-[10px] text-muted">{item.shortcut}</kbd>
+              <kbd className="ml-auto shrink-0 border-0 bg-transparent font-mono text-[10px] text-muted">{item.shortcut}</kbd>
             )}
           </button>
         );

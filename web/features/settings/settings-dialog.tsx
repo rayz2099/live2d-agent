@@ -317,7 +317,7 @@ export function SettingsDialog({
     <dialog
       ref={ref}
       aria-labelledby="settings-title"
-      className={`${dialogClass} flex h-[min(84vh,680px)] min-h-[480px] w-[960px] max-w-[95vw] overflow-hidden outline-none max-[780px]:flex-col`}
+      className={`${dialogClass} flex h-[min(86dvh,680px)] max-h-[calc(100dvh-24px)] min-h-[min(480px,calc(100dvh-24px))] w-[960px] max-w-[95vw] overflow-hidden outline-none max-[780px]:flex-col`}
       onCancel={close}
     >
       <aside className="flex w-[204px] shrink-0 flex-col justify-between overflow-y-auto border-r border-border bg-surface/80 p-3 max-[780px]:w-full max-[780px]:overflow-visible max-[780px]:border-r-0 max-[780px]:border-b">
@@ -378,7 +378,7 @@ export function SettingsDialog({
           </Button>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-auto p-5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto p-5 [scrollbar-gutter:stable]">
           {tab === "providers" &&
             (loading && !baseView ? (
               <div className="p-6 text-xs text-muted">正在加载模型配置…</div>

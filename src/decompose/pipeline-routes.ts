@@ -70,7 +70,7 @@ export function decomposePipelineRoutes(deps: DecomposePipelineRoutesDeps): Reco
         const svc = await deps.getService(sid);
         const job = svc.getPipelineJob(jobId);
         const state = job.status === "done" ? await svc.inspect() : undefined;
-        return Response.json({ job, ...(state ? { state } : {}) });
+        return Response.json({ job, ...(state ? { state } : {}) }, { headers: { "Cache-Control": "no-store" } });
       }),
     },
     "/api/sessions/:id/decompose/pipeline/jobs/:jobId/cancel": {
@@ -87,7 +87,7 @@ export function decomposePipelineRoutes(deps: DecomposePipelineRoutesDeps): Reco
         const sid = req.params.id!;
         const svc = await deps.getService(sid);
         const imageProvider = await svc.checkImageProviderHealth();
-        return Response.json({ configured: Boolean(imageProvider), imageProvider });
+        return Response.json({ configured: Boolean(imageProvider), imageProvider }, { headers: { "Cache-Control": "no-store" } });
       }),
     },
     "/api/sessions/:id/decompose/audit-l2d": {

@@ -275,3 +275,138 @@ test("PATCH /api/projects/:id 持久化重命名到 session.yaml，校验空名�
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("项目列表与缩略图路由对含 decompose/original.png 的项目直接返回 PNG 并支持 ETag 与回收站", async () => {
+  const root = await mkdtemp(join(tmpdir(), "l2a-thumb-http-"));
+  const web = join(root, "web");
+  await mkdir(web);
+  const store = new SessionStore(join(root, "sessions"));
+  const withPng = await store.create("luofei-ban", new Blob(["psd-data"]), "luofei.psd");
+  const withoutPng = await store.create("empty-proj", new Blob(["psd-data"]), "empty.psd");
+
+  const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+  const decomposeDir = join(store.paths(withPng.id).root, "decompose");
+  await mkdir(decomposeDir, { recursive: true });
+  await Bun.write(join(decomposeDir, "original.png"), fakePng);
+
+  const cfg = {
+    server: { host: "127.0.0.1", port: 0 },
+    dataDir: join(root, "data"),
+    provider: { model: "no-model" },
+    image: { api: "openai-images", model: "gpt-image-2", baseUrl: "http://127.0.0.1", apiKey: "k", headers: {} },
+  } as AppConfig;
+  const log = { child() { return this; }, info() {}, warn() {}, error() {} } as unknown as Logger;
+  const { SessionService } = await import("../src/session/service");
+  const deps = { cfg, model: {} as never, agentDir: root, systemTpl: "", log };
+  const sessions = new SessionService(store, deps, log);
+  const server = startServer({ cfg, sessions, log, webDir: web });
+  const base = `http://127.0.0.1:${server.port}`;
+
+  try {
+    const listRes = await fetch(`${base}/api/projects`);
+    expect(listRes.status).toBe(200);
+    const listJson = (await listRes.json()) as Array<{ id: string; thumbnail: boolean; thumbnailUrl?: string | null }>;
+    const pngItem = listJson.find((p) => p.id === withPng.id);
+    const emptyItem = listJson.find((p) => p.id === withoutPng.id);
+    expect(pngItem?.thumbnail).toBe(true);
+    expect(pngItem?.thumbnailUrl).toBe(`/api/projects/${withPng.id}/thumbnail`);
+    expect(emptyItem?.thumbnail).toBe(false);
+    expect(emptyItem?.thumbnailUrl).toBeNull();
+
+    const thumbRes = await fetch(`${base}${pngItem!.thumbnailUrl}`);
+    expect(thumbRes.status).toBe(200);
+    expect(thumbRes.headers.get("content-type")).toBe("image/png");
+    const etag = thumbRes.headers.get("etag");
+    expect(etag).toBeTruthy();
+    expect(new Uint8Array(await thumbRes.arrayBuffer())).toEqual(fakePng);
+
+    const notModified = await fetch(`${base}${pngItem!.thumbnailUrl}`, {
+      headers: { "If-None-Match": etag! },
+    });
+    expect(notModified.status).toBe(304);
+
+    const missingRes = await fetch(`${base}/api/projects/${withoutPng.id}/thumbnail`);
+    expect(missingRes.status).toBe(404);
+
+    // 移入回收站后仍可通过 ?trash=1 读取原图缩略图
+    const trashRes = await fetch(`${base}/api/projects/${withPng.id}`, { method: "DELETE" });
+    expect(trashRes.status).toBe(200);
+    const trashList = (await (await fetch(`${base}/api/projects/trash`)).json()) as Array<{
+      id: string;
+      thumbnail: boolean;
+      thumbnailUrl?: string | null;
+    }>;
+    const trashedItem = trashList.find((p) => p.id === withPng.id);
+    expect(trashedItem?.thumbnail).toBe(true);
+    expect(trashedItem?.thumbnailUrl).toBe(`/api/projects/${withPng.id}/thumbnail?trash=1`);
+    const trashThumb = await fetch(`${base}${trashedItem!.thumbnailUrl}`);
+    expect(trashThumb.status).toBe(200);
+    expect(new Uint8Array(await trashThumb.arrayBuffer())).toEqual(fakePng);
+  } finally {
+    server.stop(true);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("仅有 input.psd / psd-doc 的 Spine 骨骼项目通过 /api/projects/:id/thumbnail 按需合成有效 PNG 并落盘缓存", async () => {
+  const root = await mkdtemp(join(tmpdir(), "l2a-spine-thumb-http-"));
+  const web = join(root, "web");
+  await mkdir(web);
+  const store = new SessionStore(join(root, "sessions"));
+  const tinyPsd = makeTinyPsd();
+  const spineProj = await store.create("spineboy-stress", new Blob([tinyPsd]), "input.psd", "psd", undefined, {
+    engine: "spine-editor",
+  });
+  const projRoot = store.paths(spineProj.id).root;
+  await mkdir(join(projRoot, "spine-editor", "images"), { recursive: true });
+  const { PsdDocStore } = await import("../src/psd-doc");
+  const docStore = new PsdDocStore(projRoot);
+  await docStore.initFromPsd(store.inputPath(spineProj));
+
+  const cfg = {
+    server: { host: "127.0.0.1", port: 0 },
+    dataDir: join(root, "data"),
+    provider: { model: "no-model" },
+    image: { api: "openai-images", model: "gpt-image-2", baseUrl: "http://127.0.0.1", apiKey: "k", headers: {} },
+  } as AppConfig;
+  const log = { child() { return this; }, info() {}, warn() {}, error() {} } as unknown as Logger;
+  const { SessionService } = await import("../src/session/service");
+  const deps = { cfg, model: {} as never, agentDir: root, systemTpl: "", log };
+  const sessions = new SessionService(store, deps, log);
+  const server = startServer({ cfg, sessions, log, webDir: web });
+  const base = `http://127.0.0.1:${server.port}`;
+
+  try {
+    const listRes = await fetch(`${base}/api/projects`);
+    expect(listRes.status).toBe(200);
+    const listJson = (await listRes.json()) as Array<{
+      id: string;
+      engine?: string;
+      thumbnail: boolean;
+      thumbnailUrl?: string | null;
+    }>;
+    const item = listJson.find((p) => p.id === spineProj.id);
+    expect(item?.engine).toBe("spine-editor");
+    expect(item?.thumbnail).toBe(true);
+    expect(item?.thumbnailUrl).toBe(`/api/projects/${spineProj.id}/thumbnail`);
+
+    // 首次请求按需从 psd-doc 合成 PNG 并缓存落盘为 thumbnail.png
+    const thumbRes = await fetch(`${base}${item!.thumbnailUrl}`);
+    expect(thumbRes.status).toBe(200);
+    expect(thumbRes.headers.get("content-type")).toBe("image/png");
+    const etag = thumbRes.headers.get("etag");
+    expect(etag).toBeTruthy();
+    const pngBytes = new Uint8Array(await thumbRes.arrayBuffer());
+    expect(Array.from(pngBytes.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(await Bun.file(join(projRoot, "thumbnail.png")).exists()).toBe(true);
+
+    // 二次请求命中 ETag 返回 304
+    const cachedRes = await fetch(`${base}${item!.thumbnailUrl}`, {
+      headers: { "If-None-Match": etag! },
+    });
+    expect(cachedRes.status).toBe(304);
+  } finally {
+    server.stop(true);
+    await rm(root, { recursive: true, force: true });
+  }
+});

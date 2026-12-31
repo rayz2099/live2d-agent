@@ -79,11 +79,11 @@ describe("资源首页组件（隔离协议测试）", () => {
     expect(view.getByRole("button", { name: "用素材新建" })).toBeTruthy();
     expect(calls).toEqual(["/api/projects", "/api/library", "/api/projects/trash", "/api/library/assets/psd-a/psd"]);
   });
-  test("StrictMode 重复清理后复制弹窗仍保持打开，取消不创建项目", async () => {
+  test("StrictMode 重复清理后通过右键菜单打开复制弹窗仍保持打开，取消不创建项目", async () => {
     const view = render(<StrictMode><Dashboard /></StrictMode>);
     const item = await view.findByRole("button", { name: /角色工程/ });
-    fireEvent.click(item);
-    fireEvent.click(view.getByRole("button", { name: "复制项目" }));
+    fireEvent.contextMenu(item, { clientX: 120, clientY: 160 });
+    fireEvent.click(view.getByRole("menuitem", { name: "复制项目" }));
     const dialog = view.getByRole("dialog");
     expect(dialog.hasAttribute("open")).toBe(true);
     expect((view.getByLabelText("项目名称") as HTMLInputElement).value).toBe("角色工程 副本");
@@ -140,7 +140,7 @@ describe("资源首页组件（隔离协议测试）", () => {
     await view.findByText("目录不可读");
     await waitFor(() => expect(view.getByRole("button", { name: "刷新列表" }).hasAttribute("disabled")).toBe(false));
   });
-  test("支持二次确认移入回收站并在回收站页签恢复项目", async () => {
+  test("支持通过左侧右键菜单二次确认移入回收站并在回收站右键恢复项目", async () => {
     let activeList = [project];
     let trashList: Array<typeof project & { trashedAt?: string }> = [];
     globalThis.fetch = (async (input: string | URL | Request, opts?: RequestInit) => {
@@ -163,19 +163,28 @@ describe("资源首页组件（隔离协议测试）", () => {
     }) as typeof fetch;
 
     const view = render(<Dashboard />);
-    fireEvent.click(await view.findByRole("button", { name: /角色工程/ }));
-    fireEvent.click(view.getByRole("button", { name: "移入回收站" }));
+    const card = await view.findByRole("button", { name: /角色工程/ });
+    fireEvent.contextMenu(card, { clientX: 100, clientY: 140 });
+    fireEvent.click(view.getByRole("menuitem", { name: "移入回收站" }));
     fireEvent.click(view.getByRole("button", { name: "确认移入回收站" }));
     await view.findByText(/移入回收站，可在回收站页签随时恢复/);
 
     fireEvent.click(view.getByRole("button", { name: "回收站 (1)" }));
-    fireEvent.click(await view.findByRole("button", { name: /角色工程/ }));
-    fireEvent.click(view.getByRole("button", { name: "恢复项目" }));
+    const trashedCard = await view.findByRole("button", { name: /角色工程/ });
+    // 双击回收站项目不直接跳转编辑器
+    fireEvent.doubleClick(trashedCard);
+    expect(win.location.pathname).toBe("/");
+
+    // 回收站右键菜单包含「恢复项目」与「永久删除」
+    fireEvent.contextMenu(trashedCard, { clientX: 110, clientY: 150 });
+    const permanentDeleteItem = view.getByRole("menuitem", { name: "永久删除" });
+    expect(permanentDeleteItem.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(view.getByRole("menuitem", { name: "恢复项目" }));
     await view.findByText(/已恢复项目「角色工程」/);
     expect(calls).toContain(`DELETE /api/projects/${project.id}`);
     expect(calls).toContain(`POST /api/projects/${project.id}/restore`);
   });
-  test("支持从卡片快捷按钮、预览区标题栏与右侧详情栏重命名项目并保持 savedAt 不变", async () => {
+  test("支持通过左侧右键菜单重命名项目并保持 savedAt 不变，且移除卡片铅笔、预览顶栏与右侧冗余按钮", async () => {
     let current = { ...project };
     const patchBodies: Array<{ name: string }> = [];
     globalThis.fetch = (async (input: string | URL | Request, opts?: RequestInit) => {
@@ -195,10 +204,23 @@ describe("资源首页组件（隔离协议测试）", () => {
     }) as typeof fetch;
 
     const view = render(<Dashboard />);
-    await view.findByRole("button", { name: /角色工程/ });
+    const card = await view.findByRole("button", { name: /角色工程/ });
 
-    // 1. 左侧卡片快捷按钮：先校验空白拒绝，再提交合法名称
-    fireEvent.click(view.getByRole("button", { name: "快捷重命名" }));
+    // 卡片不再渲染右侧小铅笔按钮
+    expect(view.queryByRole("button", { name: "快捷重命名" })).toBeNull();
+
+    // 选中项目后：右侧详情栏仅保留「打开项目」，不再堆叠冗余按钮，预览区顶栏也无「重命名」
+    fireEvent.click(card);
+    expect(view.getByRole("link", { name: "打开项目" })).toBeTruthy();
+    expect(view.queryByRole("link", { name: "新窗口" })).toBeNull();
+    expect(view.queryByRole("button", { name: "查看最后导出" })).toBeNull();
+    expect(view.queryByRole("button", { name: "复制项目" })).toBeNull();
+    expect(view.queryByRole("button", { name: "重命名" })).toBeNull();
+    expect(view.queryByRole("button", { name: "移入回收站" })).toBeNull();
+
+    // 右键菜单触发重命名：先校验空白拒绝，再提交合法名称
+    fireEvent.contextMenu(card, { clientX: 96, clientY: 120 });
+    fireEvent.click(view.getByRole("menuitem", { name: "重命名" }));
     const nameInput = view.getByLabelText("项目名称") as HTMLInputElement;
     expect(nameInput.value).toBe("角色工程");
     fireEvent.change(nameInput, { target: { value: "   " } });
@@ -210,30 +232,94 @@ describe("资源首页组件（隔离协议测试）", () => {
     fireEvent.click(view.getByRole("button", { name: "保存名称" }));
     await view.findByText("已重命名为「角色工程 · 第一版」");
     expect(patchBodies).toEqual([{ name: "角色工程 · 第一版" }]);
-    expect(current.savedAt).toBe(project.savedAt);
-
-    // 2. 选中后从中间预览区标题栏打开重命名弹窗
-    fireEvent.click(view.getByRole("button", { name: /角色工程 · 第一版/ }));
     expect(view.getByRole("heading", { level: 1 }).textContent).toBe("角色工程 · 第一版");
-    const renameButtons = view.getAllByRole("button", { name: "重命名" });
-    expect(renameButtons).toHaveLength(2);
-    fireEvent.click(renameButtons[0]!);
-    fireEvent.change(view.getByLabelText("项目名称"), { target: { value: "角色工程 · 第二版" } });
-    fireEvent.click(view.getByRole("button", { name: "保存名称" }));
-    await waitFor(() => expect(view.getByRole("heading", { level: 1 }).textContent).toBe("角色工程 · 第二版"));
-
-    // 3. 从右侧详情栏按钮打开重命名弹窗
-    fireEvent.click(view.getAllByRole("button", { name: "重命名" })[1]!);
-    fireEvent.change(view.getByLabelText("项目名称"), { target: { value: "角色工程 · 终版" } });
-    fireEvent.click(view.getByRole("button", { name: "保存名称" }));
-    await waitFor(() => expect(view.getByRole("heading", { level: 1 }).textContent).toBe("角色工程 · 终版"));
-    expect(view.getByRole("button", { name: /角色工程 · 终版/ })).toBeTruthy();
-    expect(patchBodies).toEqual([
-      { name: "角色工程 · 第一版" },
-      { name: "角色工程 · 第二版" },
-      { name: "角色工程 · 终版" },
-    ]);
     expect(current.savedAt).toBe(project.savedAt);
+  });
+
+  test("左侧项目右键菜单支持打开、桌面端新窗口、查看最后导出、Escape/点击外部关闭以及双击打开", async () => {
+    const noExportProject = {
+      ...project,
+      id: "20261111-120100-noex",
+      name: "未导出工程",
+      lastExportAt: null,
+    };
+    const openedUrls: Array<{ url: string; target?: string }> = [];
+    const origOpen = win.open;
+    win.open = ((url?: string | URL, target?: string) => {
+      openedUrls.push({ url: String(url ?? ""), target });
+      return null;
+    }) as typeof win.open;
+
+    const fakeBridge: Live2dDesktopBridge = {
+      isDesktop: true,
+      platform: "darwin",
+      arch: "arm64",
+      appVersion: "0.0.9",
+      runtimeEnvRef: "env-v1",
+      async getEnvState() { return { ready: true, runtimeEnvRef: "env-v1" }; },
+      async installEnvPack() { return { ok: true }; },
+      onEnvInstallProgress() { return () => undefined; },
+      async openPath() { return { ok: true }; },
+      async openExternal() { return { ok: true }; },
+      async restartBackend() { return { ok: true }; },
+      async checkUpdate() {
+        return { currentVersion: "0.0.9", latestVersion: "0.0.9", hasUpdate: false, releaseUrl: null, notes: "" };
+      },
+      async copyText() { return true; },
+    };
+    (win as unknown as { live2dDesktop?: Live2dDesktopBridge }).live2dDesktop = fakeBridge;
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const path = String(input);
+      calls.push(path);
+      if (path === "/api/projects") return Response.json([project, noExportProject]);
+      if (path === "/api/projects/trash") return Response.json([]);
+      if (path === "/api/library") return Response.json(assets);
+      if (path === `/api/projects/${project.id}/exports`) {
+        return Response.json({ assets: [], exportedAt: project.lastExportAt, downloadUrl: "/dl/out.zip", fileName: "out.zip", files: [{ path: "a.moc3", bytes: 10 }] });
+      }
+      throw new Error(`非预期请求 ${path}`);
+    }) as typeof fetch;
+
+    try {
+      const view = render(<Dashboard />);
+      const card = await view.findByRole("button", { name: /角色工程/ });
+      const noExportCard = view.getByRole("button", { name: /未导出工程/ });
+
+      // 1. 无导出记录的项目右键菜单中「查看最后导出」不可用，且按 Escape 关闭
+      fireEvent.contextMenu(noExportCard, { clientX: 80, clientY: 160 });
+      expect(view.getByRole("menuitem", { name: "查看最后导出" }).hasAttribute("disabled")).toBe(true);
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(view.queryByTestId("project-context-menu")).toBeNull();
+
+      // 2. 点击菜单外部自动关闭
+      fireEvent.contextMenu(card, { clientX: 90, clientY: 120 });
+      expect(view.getByTestId("project-context-menu")).toBeTruthy();
+      fireEvent.pointerDown(document.body);
+      expect(view.queryByTestId("project-context-menu")).toBeNull();
+
+      // 3. 桌面端显示「在新窗口打开」并触发 window.open
+      fireEvent.contextMenu(card, { clientX: 90, clientY: 120 });
+      fireEvent.click(view.getByRole("menuitem", { name: "在新窗口打开" }));
+      expect(openedUrls).toEqual([{ url: `/projects/${project.id}`, target: "_blank" }]);
+
+      // 4. 有导出记录时点击「查看最后导出」展示导出预览
+      fireEvent.contextMenu(card, { clientX: 90, clientY: 120 });
+      fireEvent.click(view.getByRole("menuitem", { name: "查看最后导出" }));
+      await view.findByText("最近一次导出交付");
+
+      // 5. 右键「打开项目」导航至项目页
+      fireEvent.contextMenu(card, { clientX: 90, clientY: 120 });
+      fireEvent.click(view.getByRole("menuitem", { name: "打开项目" }));
+      expect(win.location.pathname).toBe(`/projects/${project.id}`);
+
+      // 6. 双击卡片直接打开项目
+      win.location.href = "http://localhost/";
+      fireEvent.doubleClick(noExportCard);
+      expect(win.location.pathname).toBe(`/projects/${noExportProject.id}`);
+    } finally {
+      win.open = origOpen;
+    }
   });
 
   test("?asset=<outputId> 不在示例与资源列表时仍按 ID 预览，且不混入左侧列表", async () => {
@@ -522,5 +608,76 @@ describe("资源首页组件（隔离协议测试）", () => {
     act(() => { commandCb?.({ type: "open-local-folder" }); });
     expect(view.getByLabelText("文件夹绝对路径")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "取消" }));
+  });
+
+  test("最近项目包含 PNG 缩略图时直接渲染 img，加载失败时回退为文字占位", async () => {
+    const pngProject = {
+      ...project,
+      id: "20261111-120500-ef01",
+      name: "luofei-ban",
+      thumbnail: true,
+      thumbnailUrl: "/api/projects/20261111-120500-ef01/thumbnail",
+    };
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const path = String(input);
+      if (path === "/api/projects") return Response.json([pngProject]);
+      if (path === "/api/projects/trash") return Response.json([]);
+      if (path === "/api/library") return Response.json(assets);
+      throw new Error(`非预期请求 ${path}`);
+    }) as typeof fetch;
+
+    const view = render(<Dashboard />);
+    const item = await view.findByRole("button", { name: /luofei-ban/ });
+    const img = item.querySelector("img");
+    expect(img).toBeTruthy();
+    expect(img?.getAttribute("src")).toBe("/api/projects/20261111-120500-ef01/thumbnail");
+    expect(img?.className).toContain("object-contain");
+    expect(img?.className).toContain("rounded-md");
+
+    // 点击项目后右侧预览区同样展示该缩略图
+    fireEvent.click(item);
+    const previewImg = view.getByAltText("luofei-ban 最近编辑快照");
+    expect(previewImg.getAttribute("src")).toBe("/api/projects/20261111-120500-ef01/thumbnail");
+
+    // 列表缩略图加载失败时安全降级为「项目」文字标签
+    fireEvent.error(img!);
+    expect(item.querySelector("img")).toBeNull();
+    expect(item.textContent).toContain("项目");
+  });
+
+  test("Spine 骨骼项目在最近项目列表与右侧预览区均清晰展示缩略图，加载失败时回退占位", async () => {
+    const spineProject = {
+      ...project,
+      id: "20261230-152717-addb",
+      name: "spineboy-stress",
+      engine: "spine-editor" as const,
+      psdName: "input.psd",
+      thumbnail: true,
+      thumbnailUrl: "/api/projects/20261230-152717-addb/thumbnail",
+    };
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const path = String(input);
+      if (path === "/api/projects") return Response.json([spineProject]);
+      if (path === "/api/projects/trash") return Response.json([]);
+      if (path === "/api/library") return Response.json(assets);
+      throw new Error(`非预期请求 ${path}`);
+    }) as typeof fetch;
+
+    const view = render(<Dashboard />);
+    const item = await view.findByRole("button", { name: /spineboy-stress/ });
+    const listImg = item.querySelector("img");
+    expect(listImg).toBeTruthy();
+    expect(listImg?.getAttribute("src")).toBe("/api/projects/20261230-152717-addb/thumbnail");
+
+    // 点击选中后右侧预览区展示 Spine 项目预览图而非空白占位
+    fireEvent.click(item);
+    const previewImg = view.getByAltText("spineboy-stress 最近编辑快照");
+    expect(previewImg.getAttribute("src")).toBe("/api/projects/20261230-152717-addb/thumbnail");
+    expect(previewImg.className).toContain("object-contain");
+
+    // 列表缩略图加载失败时安全降级为「骨骼」文字标签
+    fireEvent.error(listImg!);
+    expect(item.querySelector("img")).toBeNull();
+    expect(item.firstElementChild?.textContent).toBe("骨骼");
   });
 });

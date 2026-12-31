@@ -362,7 +362,7 @@ export function decomposeRoutes(deps: DecomposeRoutesDeps) {
       GET: wrap(async (req) => {
         const svc = await getService(req.params.id!);
         const state = await svc.inspect();
-        return Response.json(state);
+        return Response.json(state, { headers: { "Cache-Control": "no-store" } });
       }),
     },
     "/api/sessions/:id/decompose/init": {
@@ -487,7 +487,7 @@ export function decomposeRoutes(deps: DecomposeRoutesDeps) {
       GET: wrap(async (req) => {
         const svc = await getService(req.params.id!);
         const accelerators = await svc.checkAcceleratorsHealth();
-        return Response.json({ accelerators });
+        return Response.json({ accelerators }, { headers: { "Cache-Control": "no-store" } });
       }),
     },
     "/api/sessions/:id/decompose/accelerate": {
@@ -587,9 +587,9 @@ export function decomposeRoutes(deps: DecomposeRoutesDeps) {
         const job = svc.getAcceleratorJob(jobId);
         if (job.status === "done") {
           const state = await svc.inspect();
-          return Response.json({ job, state });
+          return Response.json({ job, state }, { headers: { "Cache-Control": "no-store" } });
         }
-        return Response.json({ job });
+        return Response.json({ job }, { headers: { "Cache-Control": "no-store" } });
       }),
     },
     "/api/sessions/:id/decompose/accelerate/jobs/:jobId/cancel": {
@@ -947,7 +947,7 @@ export function decomposeRoutes(deps: DecomposeRoutesDeps) {
         const store = await getImageStore(sid);
         const list = await store.listImages();
         const images = list.map((m) => ({ ...m, url: `/api/sessions/${sid}/images/${m.id}` }));
-        return Response.json({ images });
+        return Response.json({ images }, { headers: { "Cache-Control": "no-store" } });
       }),
       POST: wrap(async (req) => {
         const sid = req.params.id!;

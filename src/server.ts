@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { parseCompactSlashCommand } from "./agent/compaction";
 import type { ImageOut } from "./agent/events";
 import { persistChatImagesAndAnnotate, type AgentHost } from "./agent/host";
+import { createRewindRouteHandler, RewindError } from "./agent/rewind";
 import { parseClearSlashCommand, parseMemorySlashCommand, parseResetSlashCommand } from "./agent/memory";
 import {
   defaultSkillsDir,
@@ -102,6 +103,7 @@ type ClientMsg =
       canvasContext?: L2dCanvasContext | EditorCanvasContext;
     }
   | { type: "abort" }
+  | { type: "rewind"; userIndex: number }
   | { type: "l2d_attach"; clientId: string; forceLease?: boolean }
   | { type: "l2d_context"; context: L2dCanvasContext }
   | L2dRpcResponseMessage
@@ -131,6 +133,7 @@ function parseMsg(raw: string | Buffer): ClientMsg {
     return m as unknown as ClientMsg;
   }
   if (m.type === "abort") return { type: "abort" };
+  if (m.type === "rewind" && typeof m.userIndex === "number" && Number.isInteger(m.userIndex) && m.userIndex >= 0) return { type: "rewind", userIndex: m.userIndex };
   if (m.type === "l2d_attach" && typeof m.clientId === "string") {
     return { type: "l2d_attach", clientId: m.clientId, forceLease: m.forceLease === true };
   }
@@ -172,6 +175,7 @@ function errorResponse(err: unknown): Response {
   if (err instanceof Live2dEditorError) return Response.json({ error: err.message }, { status: err.status });
   if (err instanceof SpineEditorError) return Response.json({ error: err.message }, { status: err.status });
   if (err instanceof VideoInputError) return Response.json({ error: err.message }, { status: err.status });
+  if (err instanceof RewindError) return Response.json({ error: err.message }, { status: err.status });
   if (err instanceof BadRequest) return Response.json({ error: err.message }, { status: 400 });
   if (err instanceof ProjectBusyError) return Response.json({ error: err.message }, { status: 409 });
   if (err instanceof SessionNotFound) return Response.json({ error: err.message }, { status: 404 });
@@ -624,6 +628,7 @@ export function startServer(deps: ServerDeps): Server {
     ...(decompose as Record<string, RouteEntry>),
     ...(decomposePipeline as Record<string, RouteEntry>),
     ...(psdDocRoutes({ sessions, log }) as Record<string, RouteEntry>),
+    "/api/projects/:id/rewind": { POST: logged(log, createRewindRouteHandler((id, idx) => sessions.rewindToUserMessage(id, idx))) as never },
     "/api/sessions/:id/clone": { POST: logged(log, cloneSession) as never },
     "/api/sessions/:id/rig-strategy": { PATCH: logged(log, patchRigStrategy) as never },
     "/api/sessions/:id/model": { PATCH: logged(log, patchSessionModel) as never },
@@ -900,7 +905,10 @@ const ROBOTS_TXT = [
             ws.data.unsub = host.subscribe((e) => ws.send(JSON.stringify(e)));
           }
           if (msg.type === "abort") await host.abort();
-          else {
+          else if (msg.type === "rewind") {
+            if (typeof sessions.rewindToUserMessage === "function") await sessions.rewindToUserMessage(sessionId, msg.userIndex);
+            else await host.rewindToUserMessage(msg.userIndex);
+          } else {
             const compactCmd = parseCompactSlashCommand(msg.text);
             if (compactCmd) {
               void host.compact(compactCmd.focus);

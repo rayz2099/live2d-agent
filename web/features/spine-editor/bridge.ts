@@ -63,6 +63,7 @@ export class SpineEditorBridge {
   private assetMap: ExternalProjectSnapshot["assetMap"] = {};
   private imagesBaseUrl: string;
   private hydrationPromise: Promise<void> | null = null;
+  private onPsdDocChangedHook: ((ev: { revId: string }) => void) | null = null;
   private state: BridgeSnapshot;
 
   constructor(
@@ -114,6 +115,11 @@ export class SpineEditorBridge {
     if (stageMode === "editor") {
       window.setTimeout(() => viewportApi.frame(), 50);
     }
+  }
+
+  /** 注册 psd_doc_changed 回调，用于驱动拆图图层面板在后台修订推进后自动刷新。 */
+  setOnPsdDocChanged(cb: ((ev: { revId: string }) => void) | null) {
+    this.onPsdDocChangedHook = cb;
   }
 
   async mount() {
@@ -468,7 +474,7 @@ export class SpineEditorBridge {
     }
 
     if (type === "psd_doc_changed") {
-      void this.handlePsdDocChanged(msg as unknown as {
+      const ev = msg as unknown as {
         revId: string;
         canvas: { width: number; height: number };
         changedLyids: number[];
@@ -487,7 +493,13 @@ export class SpineEditorBridge {
           blendMode: string;
           groupPath: string[];
         }>;
-      });
+      };
+      // 无论骨骼画布是否已水合，完成后均通知拆图工作区刷新最新修订。
+      void this.handlePsdDocChanged(ev)
+        .catch(() => undefined)
+        .finally(() => {
+          this.onPsdDocChangedHook?.({ revId: ev.revId });
+        });
       return true;
     }
 

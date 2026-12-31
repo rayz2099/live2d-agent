@@ -860,15 +860,23 @@ export class Live2dEditorBridge {
         setPsdRevision: (rev) => this.setState({ psdRevision: rev }),
         hasLease: () => this.state.lease.hasLease,
         scheduleSave: () => this.scheduleSave(),
-        onNotice: (res) => {
-          this.onPsdDocChangedHook?.(ev, {
-            expandedBeyondMesh: res.expandedBeyondMesh,
-            protectedRemovedMeshes: res.protectedRemovedMeshes,
-          });
+      }).then(
+        (res) => {
+          // 无论 Live2D 画布是否命中单源网格变更，都必须通知拆图面板刷新至最新修订。
+          this.onPsdDocChangedHook?.(
+            ev,
+            res?.changed
+              ? {
+                  expandedBeyondMesh: res.expandedBeyondMesh,
+                  protectedRemovedMeshes: res.protectedRemovedMeshes,
+                }
+              : undefined,
+          );
         },
-      }).then((res) => {
-        if (!res) this.onPsdDocChangedHook?.(ev);
-      });
+        () => {
+          this.onPsdDocChangedHook?.(ev);
+        },
+      );
       return true;
     }
     return false;

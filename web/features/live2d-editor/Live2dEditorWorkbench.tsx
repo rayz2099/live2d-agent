@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type DragEvent,
   type ErrorInfo,
   type PointerEvent as ReactPointerEvent,
@@ -736,6 +737,9 @@ export function Live2dEditorWorkbench({ id, editorSlot }: { id: string; editorSl
   const noticeText = statusMessage?.text || bridgeState.error || "";
   const noticeIsErr = statusMessage?.kind === "error" || Boolean(bridgeState.error);
   const macDesktop = isMacDesktop();
+  // 按当前阶段与平台顶栏实际高度对齐抽屉顶边：建模态为顶栏(44/40)+状态条(26)+2px，拆图态无状态条直接贴齐顶栏底缘(40/32)+6px。
+  const aiDrawerTop =
+    bridgeState.stageMode === "decompose" ? (macDesktop ? 46 : 38) : macDesktop ? 72 : 68;
 
   return (
     <div
@@ -896,18 +900,20 @@ export function Live2dEditorWorkbench({ id, editorSlot }: { id: string; editorSl
         <aside
           data-l2d-chat-dock="true"
           data-allow-native-contextmenu="true"
+          data-no-drag="true"
           data-open={chatOpen ? "true" : "false"}
           aria-hidden={!chatOpen}
           className="l2d-ai-drawer"
           style={{
-            // macOS 顶栏抬高至 44px（非 macOS 为 40px），抽屉顶边对齐顶栏+状态条底缘，右侧/底部留 10px 呼吸间距配柔和圆角阴影。
-            position: "absolute", right: 10, top: macDesktop ? 72 : 68, bottom: 10, width: chatWidth, maxWidth: "calc(100vw - 20px)",
-            zIndex: 60, display: "flex", flexDirection: "column", overflow: "hidden", borderRadius: 12,
+            // 按当前阶段顶栏总高度严丝合缝对齐抽屉顶边，并显式声明 no-drag 避免被底层的桌面标题栏拖动区吞掉点击。
+            position: "absolute", right: 10, top: aiDrawerTop, bottom: 10, width: chatWidth, maxWidth: "calc(100vw - 20px)",
+            zIndex: 70, display: "flex", flexDirection: "column", overflow: "hidden", borderRadius: 12,
             border: "1px solid var(--border-strong)", background: "var(--panel)",
             boxShadow: "0 18px 48px rgba(15,23,42,0.18), 0 2px 8px rgba(15,23,42,0.08)",
             pointerEvents: chatOpen ? "auto" : "none", visibility: chatOpen ? "visible" : "hidden",
             opacity: chatOpen ? 1 : 0, transition: "opacity 120ms ease",
-          }}
+            WebkitAppRegion: "no-drag",
+          } as CSSProperties}
         >
           <div
             role="separator"
@@ -935,7 +941,20 @@ export function Live2dEditorWorkbench({ id, editorSlot }: { id: string; editorSl
                 </button>
               }
               headerRight={
-                <button type="button" data-testid="l2d-agent-chat-close" aria-label="收起智能助手" title={`收起 (${toggleKeyLabel} / Esc)`} onClick={() => setChatOpen(false)} className="l2d-btn l2d-btn-icon l2d-btn-sm shrink-0" style={{ flexShrink: 0 }}>
+                <button
+                  type="button"
+                  data-testid="l2d-agent-chat-close"
+                  data-no-drag="true"
+                  aria-label="收起智能助手"
+                  title={`收起 (${toggleKeyLabel} / Esc)`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setChatOpen(false);
+                  }}
+                  className="l2d-btn l2d-btn-icon l2d-btn-sm shrink-0"
+                  style={{ flexShrink: 0, WebkitAppRegion: "no-drag" } as CSSProperties}
+                >
                   <X size={13} />
                 </button>
               }

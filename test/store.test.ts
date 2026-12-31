@@ -1,10 +1,28 @@
+import { createCanvas } from "@napi-rs/canvas";
+import { writePsdBuffer } from "ag-psd";
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // 项目沿用既有磁盘身份，新增生命周期字段不得改写历史会话输入。
-import { SessionNotFound, SessionStore } from "../src/session/store";
+import { PsdDocStore } from "../src/psd-doc";
+import { ensureProjectThumbnailPath, resolveProjectThumbnailPath, SessionNotFound, SessionStore } from "../src/session/store";
+
+function makeTinyPsd(): Uint8Array<ArrayBuffer> {
+  const cvs = createCanvas(8, 8);
+  const ctx = cvs.getContext("2d");
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillRect(1, 1, 6, 6);
+  return Uint8Array.from(
+    writePsdBuffer({
+      width: 8,
+      height: 8,
+      canvas: cvs as unknown as HTMLCanvasElement,
+      children: [{ name: "body", canvas: cvs as unknown as HTMLCanvasElement }],
+    }),
+  );
+}
 
 test("创建、读取、列表按时间倒序", async () => {
   const store = new SessionStore(await mkdtemp(join(tmpdir(), "l2a-store-")));
@@ -102,4 +120,95 @@ test("重命名项目仅更新 session.yaml 中的展示名，不篡改 savedAt�
 
   await store.trash(created.id);
   expect(store.rename(created.id, "已进回收站")).rejects.toThrow(SessionNotFound);
+});
+
+test("项目缩略图按优先级自动解析项目内 PNG，兼容回收站并阻断越界软链接", async () => {
+  const baseDir = await mkdtemp(join(tmpdir(), "l2a-thumb-"));
+  const store = new SessionStore(join(baseDir, "sessions"));
+  const created = await store.create("单图导入角色", new Blob(["psd-data"]), "luofei.psd");
+  const root = store.paths(created.id).root;
+
+  // 1. 尚无任何 PNG 时返回 false / null
+  const empty = await store.summary(created);
+  expect(empty.thumbnail).toBe(false);
+  expect(empty.thumbnailUrl).toBeNull();
+
+  // 2. 越界软链接不得被识别为有效缩略图
+  const outsidePng = join(baseDir, "outside.png");
+  await Bun.write(outsidePng, "outside-png");
+  await symlink(outsidePng, join(root, "input.png"));
+  expect(await resolveProjectThumbnailPath(root, created.engine)).toBeNull();
+
+  // 3. 按从低到高优先级逐级覆盖验证
+  const editorDir = join(root, "live2d-editor", "images");
+  await mkdir(editorDir, { recursive: true });
+  await Bun.write(join(editorDir, "part_b.png"), "part-b");
+  await Bun.write(join(editorDir, "part_a.png"), "part-a");
+  expect(await resolveProjectThumbnailPath(root, created.engine)).toEndWith(join("live2d-editor", "images", "part_a.png"));
+  const withEditorPng = await store.summary(created);
+  expect(withEditorPng.thumbnail).toBe(true);
+  expect(withEditorPng.thumbnailUrl).toBe(`/api/projects/${created.id}/thumbnail`);
+
+  await Bun.write(join(root, "attachments", "ref.png"), "att-png");
+  expect(await resolveProjectThumbnailPath(root, created.engine)).toEndWith(join("attachments", "ref.png"));
+
+  await mkdir(join(root, "psd-doc"), { recursive: true });
+  await Bun.write(join(root, "psd-doc", "original.png"), "psd-doc-orig");
+  expect(await resolveProjectThumbnailPath(root, created.engine)).toEndWith(join("psd-doc", "original.png"));
+
+  await mkdir(join(root, "decompose"), { recursive: true });
+  await Bun.write(join(root, "decompose", "original.png"), "decompose-orig");
+  expect(await resolveProjectThumbnailPath(root, created.engine)).toEndWith(join("decompose", "original.png"));
+
+  await Bun.write(join(root, "preview.png"), "preview-png");
+  expect(await resolveProjectThumbnailPath(root, created.engine)).toEndWith("preview.png");
+
+  await Bun.write(join(root, "thumbnail.png"), "thumb-png");
+  expect(await resolveProjectThumbnailPath(root, created.engine)).toEndWith("thumbnail.png");
+
+  // 4. 移入回收站后 thumbnailUrl 自动附带 ?trash=1
+  const trashed = await store.trash(created.id);
+  expect(trashed.thumbnail).toBe(true);
+  expect(trashed.thumbnailUrl).toBe(`/api/projects/${created.id}/thumbnail?trash=1`);
+});
+
+test("仅有 input.psd 或 psd-doc 的 Spine 项目返回可生成缩略图并按需合成落盘缓存", async () => {
+  const baseDir = await mkdtemp(join(tmpdir(), "l2a-spine-thumb-"));
+  const store = new SessionStore(join(baseDir, "sessions"));
+  const psdBytes = makeTinyPsd();
+
+  // 场景 A：仅有合法 input.psd（尚无 psd-doc 与任何 PNG）
+  const psdOnly = await store.create("spineboy-psd-only", new Blob([psdBytes]), "spineboy.psd", "psd", undefined, {
+    engine: "spine-editor",
+  });
+  const psdOnlySummary = await store.summary(psdOnly);
+  expect(psdOnlySummary.thumbnail).toBe(true);
+  expect(psdOnlySummary.thumbnailUrl).toBe(`/api/projects/${psdOnly.id}/thumbnail`);
+
+  const generatedA = await ensureProjectThumbnailPath(store.paths(psdOnly.id).root, psdOnly.engine);
+  expect(generatedA).toEndWith("thumbnail.png");
+  const bytesA = await Bun.file(generatedA!).bytes();
+  expect(Array.from(bytesA.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  // 场景 B：有 psd-doc（spine-editor/images 为空，模拟零拷贝建项的 spineboy-stress）
+  const withPsdDoc = await store.create("spineboy-stress", new Blob([psdBytes]), "input.psd", "psd", undefined, {
+    engine: "spine-editor",
+  });
+  const docRoot = store.paths(withPsdDoc.id).root;
+  await mkdir(join(docRoot, "spine-editor", "images"), { recursive: true });
+  const docStore = new PsdDocStore(docRoot);
+  await docStore.initFromPsd(store.inputPath(withPsdDoc));
+
+  // 未合成前静态 PNG 路径为 null，但 summary 已标示存在缩略图
+  expect(await resolveProjectThumbnailPath(docRoot, withPsdDoc.engine)).toBeNull();
+  const docSummary = await store.summary(withPsdDoc);
+  expect(docSummary.thumbnail).toBe(true);
+  expect(docSummary.thumbnailUrl).toBe(`/api/projects/${withPsdDoc.id}/thumbnail`);
+
+  const generatedB = await ensureProjectThumbnailPath(docRoot, withPsdDoc.engine);
+  expect(generatedB).toEndWith("thumbnail.png");
+  const bytesB = await Bun.file(generatedB!).bytes();
+  expect(Array.from(bytesB.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  // 落盘缓存后静态探测直接命中 thumbnail.png
+  expect(await resolveProjectThumbnailPath(docRoot, withPsdDoc.engine)).toBe(generatedB);
 });

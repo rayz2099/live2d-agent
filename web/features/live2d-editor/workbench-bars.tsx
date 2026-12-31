@@ -22,7 +22,8 @@ import { docStore } from "../../../packages/live2d-editor/src/store/doc";
 import { EditorTooltip } from "../../../packages/live2d-editor/src/editor/ui/Tooltip";
 import type { ExportDialogStatus } from "../../../packages/live2d-editor/src/store/types";
 import { useAuthSettings } from "../auth/login-gate";
-import { getDesktopBridge } from "../settings/desktop-bridge";
+import { getDesktopBridge, isMacDesktop } from "../settings/desktop-bridge";
+import { formatShortcut } from "./agent-hotkeys";
 import type { DecomposeController } from "../workbench/decompose-controller";
 import { LayerPsWorkspace } from "../workbench/layer-ps-workspace";
 import type { Attachment } from "../workbench/chat";
@@ -252,6 +253,7 @@ export function WorkbenchTopBarRight({
 }) {
   const authSettings = useAuthSettings();
   const isDesktop = authSettings?.appMode === "desktop" || Boolean(getDesktopBridge());
+  const macDesktop = isMacDesktop();
   const [videoMenuOpen, setVideoMenuOpen] = useState(false);
   const videoMenuRef = useRef<HTMLDivElement>(null);
   const writeDisabled = !bridgeState.hydrated || !bridgeState.lease.hasLease || agentLocked || actionBusy !== "";
@@ -303,7 +305,7 @@ export function WorkbenchTopBarRight({
 
       <EditorTooltip
         title="保存检查点"
-        shortcut="Ctrl+S"
+        shortcut={formatShortcut("Ctrl+S")}
         description={agentLocked ? "AI 修改期间已锁定保存。" : "立即持久化当前工程并写入可回退检查点。"}
       >
         <button
@@ -484,7 +486,11 @@ export function WorkbenchTopBarRight({
       </EditorTooltip>
 
       {isDesktop && authSettings && (
-        <EditorTooltip title="设置" description="打开桌面端应用设置、模型 Key 与更新检查。">
+        <EditorTooltip
+          title="设置"
+          shortcut={macDesktop ? "⌘," : "Ctrl+,"}
+          description="打开桌面端应用设置、模型 Key 与更新检查。"
+        >
           <button
             type="button"
             aria-label="设置"

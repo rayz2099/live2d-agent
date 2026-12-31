@@ -27,6 +27,7 @@ import { useAuthSettings } from "../auth/login-gate";
 import { getDesktopBridge, isMacDesktop } from "../settings/desktop-bridge";
 import { InlineProjectRename } from "../workbench/rename-inline";
 import { patchProjectName } from "../workbench/project-helpers";
+import { formatShortcut } from "./agent-hotkeys";
 import type { BridgeSnapshot, SpineEditorBridge } from "./bridge";
 import type { SpineVideoFormat } from "./render-capture";
 
@@ -118,14 +119,14 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
   return (
       <header
         data-mac-titlebar={macDesktop ? "true" : undefined}
-        className={`flex h-[44px] shrink-0 items-center justify-between gap-2 border-b border-border bg-background ${
-          macDesktop ? "desktop-titlebar-drag pl-[78px] pr-3" : "px-3"
+        className={`flex h-[44px] min-w-0 shrink-0 items-center justify-between gap-1.5 border-b border-border bg-background xl:gap-2 ${
+          macDesktop ? "desktop-titlebar-drag pl-[78px] pr-3" : "px-2.5 xl:px-3"
         }`}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 xl:gap-2">
           <a
             href="/"
-            className="inline-flex h-7 shrink-0 items-center rounded-md border border-border bg-surface px-2 text-xs text-muted no-underline hover:bg-accent hover:text-foreground"
+            className="inline-flex h-7 shrink-0 items-center rounded-md border border-border bg-surface px-1.5 text-xs whitespace-nowrap text-muted no-underline hover:bg-accent hover:text-foreground xl:px-2"
             title="返回项目库"
           >
             ← 项目库
@@ -135,7 +136,7 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
             <button
               type="button"
               onClick={() => void openProjectMenu()}
-              className="inline-flex h-7 max-w-[132px] cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-foreground hover:bg-accent xl:max-w-[180px]"
+              className="inline-flex h-7 max-w-[108px] cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-foreground hover:bg-accent xl:max-w-[180px]"
               title="切换或重命名项目"
             >
               <span className="truncate">{displayName}</span>
@@ -234,7 +235,7 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
 
         {/* 中段：骨骼编辑器常用动作 */}
         {bridgeState.stageMode === "editor" && (
-          <div className="hidden items-center gap-1.5 lg:flex">
+          <div className="hidden shrink-0 items-center gap-1 lg:flex xl:gap-1.5">
             <div className="inline-flex h-7 items-center rounded-md border border-border bg-secondary p-0.5 text-xs">
               <button
                 type="button"
@@ -263,7 +264,7 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
               type="button"
               disabled={!canUndo}
               onClick={() => docStore.undo()}
-              title={undoLabel ? `撤销：${undoLabel} (Ctrl+Z)` : "撤销 (Ctrl+Z)"}
+              title={undoLabel ? `撤销：${undoLabel} (${formatShortcut("Ctrl+Z")})` : `撤销 (${formatShortcut("Ctrl+Z")})`}
               className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Undo2 className="size-3.5" />
@@ -272,7 +273,7 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
               type="button"
               disabled={!canRedo}
               onClick={() => docStore.redo()}
-              title={redoLabel ? `重做：${redoLabel} (Ctrl+Shift+Z)` : "重做 (Ctrl+Shift+Z)"}
+              title={redoLabel ? `重做：${redoLabel} (${formatShortcut("Ctrl+Shift+Z")})` : `重做 (${formatShortcut("Ctrl+Shift+Z")})`}
               className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Redo2 className="size-3.5" />
@@ -341,7 +342,7 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
         )}
 
         {/* 右段：状态/保存/导出/录屏/智能助手 */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 xl:gap-1.5">
           {bridgeState.lease.hasLease ? (
             <span
               title={`工程版本 ${docRevision}`}
@@ -365,7 +366,7 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
             variant="ghost"
             disabled={!bridgeState.hydrated || actionBusy !== ""}
             onClick={() => void handleSaveCheckpoint()}
-            title="保存快照检查点 (Ctrl+S)"
+            title={`保存快照检查点 (${formatShortcut("Ctrl+S")})`}
           >
             <BookmarkPlus className="mr-1 size-3.5" />
             {actionBusy === "save" ? "保存中…" : "保存"}
@@ -376,7 +377,7 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
             variant="default"
             disabled={!bridgeState.hydrated || actionBusy !== ""}
             onClick={() => void handleExportSpine42()}
-            title="导出 Spine 4.2 压缩包 (Ctrl+E)"
+            title={`导出 Spine 4.2 压缩包 (${formatShortcut("Ctrl+E")})`}
           >
             <Download className="mr-1 size-3.5" />
             {actionBusy === "export42" ? "导出中…" : "导出"}
@@ -487,7 +488,7 @@ export function SpineWorkbenchHeader(props: SpineWorkbenchHeaderProps) {
             <button
               type="button"
               aria-label="设置"
-              title="设置"
+              title={macDesktop ? "设置 (⌘,)" : "设置 (Ctrl+,)"}
               onClick={() => authSettings.openSettings()}
               className="relative inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-muted hover:bg-accent hover:text-foreground"
             >

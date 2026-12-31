@@ -21,6 +21,7 @@ import { useAuthSettings } from "../auth/login-gate";
 import { patchSessionModel, type ModelRef } from "../settings/api";
 import { ModelPicker } from "../settings/model-picker";
 import { ChatController, type Message } from "./chat-model";
+import { RewindMessageButton } from "./chat-rewind-button";
 import { renderMarkdown } from "./markdown";
 import type { BusyNotice } from "./project-helpers";
 export interface Attachment { text?: string; image?: ImageOut }
@@ -377,10 +378,16 @@ const MessageView = memo(function MessageView({
   item,
   enlarge,
   onOpenModelSettings,
+  userIndex,
+  rewindDisabled = false,
+  onRewind,
 }: {
   item: Message;
   enlarge(src: string): void;
   onOpenModelSettings?: () => void;
+  userIndex?: number;
+  rewindDisabled?: boolean;
+  onRewind?: (userIndex: number) => void;
 }) {
   const videoUrls = extractVideoUrls(item.text);
   const videos = videoUrls.map((url, i) => {
@@ -426,15 +433,22 @@ const MessageView = memo(function MessageView({
     )}{videos}{images}
   </div>;
   const copyable = Boolean(item.text.trim()) && (item.role === "user" || item.kind !== "note" || isMultilineNote) && item.kind !== "hint";
-  if (!copyable) return bubble;
   if (item.role === "user") {
     return (
       <div className="group/msg flex max-w-[88%] flex-col items-end gap-0.5 self-end">
         {bubble}
-        <CopyTextButton text={item.text} label="复制" ariaLabel="复制提示词" className="opacity-70 transition-opacity group-hover/msg:opacity-100 focus-visible:opacity-100" />
+        <div className="flex items-center gap-1">
+          {onRewind && userIndex !== undefined && (
+            <RewindMessageButton disabled={rewindDisabled} onConfirm={() => onRewind(userIndex)} />
+          )}
+          {copyable && (
+            <CopyTextButton text={item.text} label="复制" ariaLabel="复制提示词" className="opacity-70 transition-opacity group-hover/msg:opacity-100 focus-visible:opacity-100" />
+          )}
+        </div>
       </div>
     );
   }
+  if (!copyable) return bubble;
   const copyAria = item.kind === "error" ? "复制报错" : item.kind === "thinking" ? "复制思考过程" : "复制回复";
   return (
     <div className="group/msg flex w-full flex-col items-start gap-0.5">
@@ -486,7 +500,19 @@ export function Chat({
   const openModelSettings = useCallback(() => {
     authSettings?.openSettings("providers");
   }, [authSettings]);
-  const [chat] = useState(() => new ChatController(changed, busy, engine));
+  // 通过 ref 透传最新回调，避免首帧构造 ChatController 后永久冻结初始 stageMode 闭包导致拆图页无法自动刷新。
+  const changedRef = useRef(changed);
+  changedRef.current = changed;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const [chat] = useState(
+    () =>
+      new ChatController(
+        () => changedRef.current(),
+        (value, info) => busyRef.current(value, info),
+        engine,
+      ),
+  );
   useEffect(() => {
     onControllerReady?.(chat);
     return () => onControllerReady?.(null);
@@ -504,6 +530,9 @@ export function Chat({
   const [slashDismissed, setSlashDismissed] = useState(false);
   const [historyIdx, setHistoryIdx] = useState<number | null>(null);
   const draftRef = useRef("");
+  const pendingRewindRef = useRef(false);
+  const textRef = useRef(text);
+  textRef.current = text;
   const input = useRef<HTMLTextAreaElement>(null); const log = useRef<HTMLDivElement>(null);
   const modal = useRef<HTMLDialogElement>(null); const generation = useRef(0);
   const promptHistory = useMemo(() => extractPromptHistory(state.messages), [state.messages]);
@@ -541,6 +570,29 @@ export function Chat({
       el.setSelectionRange(next.length, next.length);
     });
   }
+  const handleRewind = useCallback((userIndex: number) => {
+    if (chat.rewind(userIndex)) {
+      pendingRewindRef.current = true;
+      setError("");
+    }
+  }, [chat]);
+  useEffect(() => {
+    chat.setOnRewind((rewoundText) => {
+      const shouldFill = pendingRewindRef.current || !textRef.current.trim();
+      pendingRewindRef.current = false;
+      if (!shouldFill) return;
+      setText(rewoundText);
+      setHistoryIdx(null);
+      draftRef.current = "";
+      requestAnimationFrame(() => {
+        const el = input.current;
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(rewoundText.length, rewoundText.length);
+      });
+    });
+    return () => chat.setOnRewind(null);
+  }, [chat]);
   const handleReconnect = useCallback(() => {
     generation.current++;
     setError("");
@@ -672,7 +724,7 @@ export function Chat({
       <b className="whitespace-nowrap shrink-0">{engine === "spine-editor" ? "智能助手" : "AI 助手"}</b>
       <span id="agent-state" className="whitespace-nowrap shrink-0 text-[11px] text-muted">{agentStateText}</span>
       {(hasAvailableModels || headerRight) && (
-        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
+        <div data-no-drag="true" className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
           {hasAvailableModels && (
             <ModelPicker
               compact
@@ -696,7 +748,11 @@ export function Chat({
               }}
             />
           )}
-          {headerRight}
+          {headerRight && (
+            <div data-no-drag="true" className="relative z-10 flex shrink-0 items-center">
+              {headerRight}
+            </div>
+          )}
         </div>
       )}
     </PanelHeading>
@@ -705,7 +761,24 @@ export function Chat({
         {modelNote}
       </div>
     )}
-    <div id="log" className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-auto p-3 text-[13px] select-text" ref={log}>{state.messages.map(item => <MessageView key={item.id} item={item} enlarge={enlarge} onOpenModelSettings={authSettings ? openModelSettings : undefined} />)}</div>
+    <div id="log" className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-auto p-3 text-[13px] select-text" ref={log}>{(() => {
+      let userIdx = 0;
+      const rewindDisabled = state.busy || state.externalBusy || !state.connected || !providerConfigured;
+      return state.messages.map((item) => {
+        const currentUserIdx = item.role === "user" ? userIdx++ : undefined;
+        return (
+          <MessageView
+            key={item.id}
+            item={item}
+            enlarge={enlarge}
+            onOpenModelSettings={authSettings ? openModelSettings : undefined}
+            userIndex={currentUserIdx}
+            rewindDisabled={rewindDisabled}
+            onRewind={handleRewind}
+          />
+        );
+      });
+    })()}</div>
     {state.busy && <div id="run-bar" className="mx-3 mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-warning/30 bg-warning-soft py-1.5 pr-1.5 pl-2.5 text-xs text-warning data-[stopping=true]:border-border-strong data-[stopping=true]:bg-secondary data-[stopping=true]:text-muted" data-stopping={state.stopping} data-external={state.externalBusy} role="status" aria-live="polite"><span className="size-3 shrink-0 animate-spin rounded-full border-2 border-warning/40 border-t-warning" /><span id="run-text" className="min-w-0 truncate font-medium">{state.phase}</span><Clock start={state.t0} />{!state.externalBusy && <span className="text-muted">{state.queue ? `· ${state.queue} 条待处理` : ""}</span>}<div className="flex-1" />{state.externalBusy ? <span className="shrink-0 rounded bg-warning/20 px-1.5 py-0.5 text-[10px] font-medium">外部 MCP</span> : <Button variant="stop" disabled={state.stopping} onClick={chat.abort}>{state.stopping ? "正在停止…" : "停止"}</Button>}</div>}
     {!providerConfigured && (
       <div id="external-mode-banner" role="status" className="mx-3 mb-2 rounded-lg border border-primary/25 bg-primary-soft/60 px-2.5 py-1.5 text-[11px] leading-snug text-primary-ink">

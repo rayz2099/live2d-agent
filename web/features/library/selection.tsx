@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../shared/ui/button";
 import { Inspector } from "../inspector";
-import { api, kindName, time, type Asset, type Selection, type ProjectAction, type ProjectSummary } from "./model";
+import { api, kindName, time, type Asset, type Selection, type ProjectAction } from "./model";
 
 /** 空选择、缺少快照和导出结果共享说明层级，不把占位说明混入播放器宿主。 */
 function PreviewMessage({ children }: { children: ReactNode }) {
@@ -76,26 +76,18 @@ export function SelectionDetails({
   selected,
   assets,
   create,
-  exports,
-  onRename,
-  onTrash,
   onRestore,
   macDesktop = false,
 }: {
   selected: Selection | null;
   assets?: Asset[];
   create(action: ProjectAction, name: string): void;
-  exports(): void;
-  onRename?(project: ProjectSummary): void;
-  onTrash?(project: Selection & { type: "project" }): Promise<void>;
   onRestore?(project: Selection & { type: "project" }): Promise<void>;
   macDesktop?: boolean;
 }) {
-  const [confirmTrash, setConfirmTrash] = useState(false);
   const [busy, setBusy] = useState(false);
   const selectedId = selected?.type === "project" ? selected.value.id : null;
   useEffect(() => {
-    setConfirmTrash(false);
     setBusy(false);
   }, [selectedId]);
 
@@ -178,65 +170,10 @@ export function SelectionDetails({
         <div className="mt-4 flex flex-col gap-2 [&_small]:leading-[1.7] [&_small]:text-muted max-[1100px]:mt-0 max-[1100px]:min-w-44 max-[700px]:mt-4">
           {selected.type === "project" && !isTrashed && (
             <>
-              <Button asChild className="h-8.5">
+              <Button asChild className="h-8.5 w-full">
                 <a href={`/projects/${selected.value.id}`}>打开项目</a>
               </Button>
-              <Button variant="outline" className="h-8" onClick={exports}>
-                查看最后导出
-              </Button>
-              <div className={`grid gap-2 ${onRename ? "grid-cols-2" : "grid-cols-1"}`}>
-                <Button
-                  variant="outline"
-                  className="h-8"
-                  onClick={() => create({ type: "copy-project", id: selected.value.id }, `${selected.value.name} 副本`)}
-                >
-                  复制项目
-                </Button>
-                {onRename && (
-                  <Button variant="outline" className="h-8" onClick={() => onRename(selected.value)}>
-                    重命名
-                  </Button>
-                )}
-              </div>
-              {onTrash &&
-                (!confirmTrash ? (
-                  <Button
-                    variant="ghost"
-                    className="mt-0.5 h-8 text-danger hover:bg-danger-soft hover:text-danger"
-                    onClick={() => setConfirmTrash(true)}
-                  >
-                    移入回收站
-                  </Button>
-                ) : (
-                  <div className="mt-1 rounded-lg border border-danger/30 bg-danger-soft/60 p-3 text-xs">
-                    <div className="mb-2.5 leading-relaxed text-foreground">移入回收站不会删除工程文件，可随时恢复。</div>
-                    <div className="flex justify-end gap-1.5">
-                      <Button
-                        variant="ghost"
-                        className="h-7 px-2 text-xs"
-                        disabled={busy}
-                        onClick={() => setConfirmTrash(false)}
-                      >
-                        取消
-                      </Button>
-                      <Button
-                        className="h-7 bg-danger px-2.5 text-xs text-white hover:bg-danger/90"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            await onTrash(selected);
-                            setConfirmTrash(false);
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        {busy ? "处理中…" : "确认移入回收站"}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+              <small>更多操作（新窗口、查看导出、复制、重命名、移入回收站）请右键左侧项目。</small>
             </>
           )}
           {selected.type === "project" && isTrashed && (
@@ -389,10 +326,11 @@ export function SelectionPreview({
 }) {
   const [thumbFailed, setThumbFailed] = useState(false);
   const projectId = selected?.type === "project" ? selected.value.id : null;
-  const projectThumb = selected?.type === "project" ? selected.value.thumbnail : false;
+  const projectTrashed = selected?.type === "project" ? Boolean(selected.trashed) : false;
+  const projectThumb = selected?.type === "project" ? (selected.value.thumbnailUrl ?? selected.value.thumbnail) : false;
   useEffect(() => {
     setThumbFailed(false);
-  }, [projectId, projectThumb]);
+  }, [projectId, projectTrashed, projectThumb]);
 
   if (!selected) {
     return (
@@ -410,11 +348,22 @@ export function SelectionPreview({
   if (selected.type === "asset") return <Inspector asset={selected.value} />;
   const project = selected.value;
   if (showExports && !selected.trashed) return <ExportPreview key={project.id} id={project.id} select={select} />;
-  const thumbUrl = selected.trashed ? `/api/projects/${project.id}/thumbnail?trash=1` : `/api/projects/${project.id}/thumbnail`;
-  const canShowThumb = (project.thumbnail || project.engine === "spine-editor") && !thumbFailed;
-  return canShowThumb ? (
-    <div className="flex min-h-0 flex-1 items-center justify-center p-6 [&_img]:h-full [&_img]:max-h-[70dvh] [&_img]:w-full [&_img]:rounded-xl [&_img]:object-contain">
-      <img src={thumbUrl} alt={`${project.name} 最近编辑快照`} onError={() => setThumbFailed(true)} />
+  const thumbUrl =
+    project.thumbnailUrl ??
+    (project.thumbnail
+      ? selected.trashed
+        ? `/api/projects/${project.id}/thumbnail?trash=1`
+        : `/api/projects/${project.id}/thumbnail`
+      : null);
+  const canShowThumb = Boolean(thumbUrl) && !thumbFailed;
+  return canShowThumb && thumbUrl ? (
+    <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+      <img
+        className="max-h-[70dvh] max-w-full rounded-xl object-contain"
+        src={thumbUrl}
+        alt={`${project.name} 最近编辑快照`}
+        onError={() => setThumbFailed(true)}
+      />
     </div>
   ) : (
     <PreviewMessage>

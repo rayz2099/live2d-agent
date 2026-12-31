@@ -251,6 +251,66 @@ describe("Chat 顶栏防折行、断连可编辑草稿、错误引导与历史 P
     expect(stateEl.textContent).toBe("空闲");
   });
 
+  test("用户消息旁渲染极简回退图标：二次确认后发送 rewind 协议，收到广播同步截断历史并回填原文至输入框", async () => {
+    const ref = createRef<ChatHandle>();
+    const view = render(<Chat ref={ref} id="p-rewind" engine="live2d-editor" changed={() => {}} busy={() => {}} />);
+    const ws = FakeSocket.instances[0]!;
+
+    await act(async () => {
+      ws.emit({
+        type: "hello",
+        busy: false,
+        history: [
+          { role: "user", text: "第一轮：做基础呼吸", images: [] },
+          { role: "assistant", text: "已完成基础呼吸", images: [] },
+          { role: "user", text: "第二轮：发错的提示词", images: [] },
+          { role: "assistant", text: "执行了错误修改", images: [] },
+        ],
+      });
+    });
+
+    const rewindBtns = view.getAllByRole("button", { name: "回退到此消息前" });
+    expect(rewindBtns).toHaveLength(2);
+    expect(rewindBtns[1]!.getAttribute("title")).toBe("回退到此消息前（撤销该消息及后续上下文）");
+
+    // 第一次点击进入二次确认态，尚未发送 WS rewind
+    fireEvent.click(rewindBtns[1]!);
+    expect(ws.sent).toHaveLength(0);
+    const confirmBtn = view.getByRole("button", { name: "确认回退" });
+    expect(confirmBtn.textContent).toContain("确认回退？");
+
+    // 确认后发送 { type: "rewind", userIndex: 1 }
+    fireEvent.click(confirmBtn);
+    expect(ws.sent.map((s) => JSON.parse(s))).toEqual([{ type: "rewind", userIndex: 1 }]);
+
+    // 收到服务端 history_rewound 广播后：立即截断消息列表并将被撤销文本回填至输入框
+    await act(async () => {
+      ws.emit({
+        type: "history_rewound",
+        userIndex: 1,
+        rewoundText: "第二轮：发错的提示词",
+        history: [
+          { role: "user", text: "第一轮：做基础呼吸", images: [] },
+          { role: "assistant", text: "已完成基础呼吸", images: [] },
+        ],
+      });
+    });
+
+    const textarea = view.container.querySelector("#input") as HTMLTextAreaElement;
+    const logText = view.container.querySelector("#log")!.textContent ?? "";
+    expect(textarea.value).toBe("第二轮：发错的提示词");
+    expect(logText).not.toContain("第二轮：发错的提示词");
+    expect(logText).not.toContain("执行了错误修改");
+    expect(logText).toContain("第一轮：做基础呼吸");
+
+    // 运行态下禁用回退按钮
+    await act(async () => {
+      ws.emit({ type: "status", busy: true, phase: "思考中" });
+    });
+    const busyRewindBtn = view.getByRole("button", { name: "回退到此消息前" }) as HTMLButtonElement;
+    expect(busyRewindBtn.disabled).toBe(true);
+  });
+
   test("isEditableOrChatTarget 在 document.activeElement 为可编辑元素时保护输入与方向键", () => {
     const view = render(<textarea data-testid="focus-textarea" />);
     const textarea = view.getByTestId("focus-textarea") as HTMLTextAreaElement;

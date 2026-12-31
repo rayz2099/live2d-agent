@@ -18,28 +18,16 @@ import {
   type PsdDocStore,
   type PsdLayerVariantRole,
 } from "../psd-doc";
+import type { PipelineJobView } from "./dag-pipeline";
 import type { DecomposeInpaintAdapter } from "./inpaint-adapter";
 import type { PoseStressMetrics } from "./pose-stress-rsi";
 import type { ArtworkPreflightReport } from "./preflight";
 import { pngToRgbaBuffer, writeFileAtomic } from "./rgba-utils";
 import type {
-  AcceleratorConfig,
-  AcceleratorJobView,
-  AcceleratorOutput,
-  AcceleratorPostProcessOptions,
-  AcceleratorProgress,
-  CanvasRect,
-  CharacterFacing,
-  DecomposeAcceleratorPort,
-  DecomposeMotionBudget,
-  DecomposePartKind,
-  DecomposePartSpec,
-  DecomposePartStatus,
-  DecomposePlan,
-  PartDeformMode,
-  PeelOptions,
-  RgbaBuffer,
-  RsiMetrics,
+  AcceleratorConfig, AcceleratorJobView, AcceleratorOutput, AcceleratorPostProcessOptions,
+  AcceleratorProgress, CanvasRect, CharacterFacing, DecomposeAcceleratorPort,
+  DecomposeMotionBudget, DecomposePartKind, DecomposePartSpec, DecomposePartStatus,
+  DecomposePlan, PartDeformMode, PeelOptions, RgbaBuffer, RsiMetrics,
 } from "./types";
 
 const FACINGS = new Set<CharacterFacing>(["left", "right", "front"]);
@@ -148,6 +136,8 @@ export interface DecomposeStateView {
   imageProvider?: { api: string; model: string; source: string } | null;
   /** 当前会话正在执行的异步加速任务快照。 */
   activeAccelJob?: AcceleratorJobView | null;
+  /** 当前会话正在执行的分级 DAG 拆层流水线任务快照。 */
+  activePipelineJob?: PipelineJobView | null;
 }
 
 export interface PeelPartInput {

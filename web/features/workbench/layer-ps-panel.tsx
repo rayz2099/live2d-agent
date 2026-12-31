@@ -110,7 +110,6 @@ export function LayerPsPanel({
   onCollapse,
   onSoloLayer,
   onShowAllLayers,
-  onBackToEditor,
   onSyncPsd,
   onMigrateSourceLayers,
   onAttach,
@@ -119,7 +118,7 @@ export function LayerPsPanel({
   actionBusy: string;
   agentLocked: boolean;
   readOnly?: boolean;
-  /** macOS hiddenInset 贴顶时在图层面板顶部空白处支持拖拽窗口，与中央顶栏保持视觉连贯。 */
+  /** macOS hiddenInset 贴顶时仅在首行标题条支持拖拽窗口，避免下延覆盖 AI 抽屉顶栏。 */
   macTopFlush?: boolean;
   hasLocalPreview?: boolean;
   onResetLocalPreview?(): void;
@@ -132,7 +131,6 @@ export function LayerPsPanel({
   onCollapse?(): void;
   onSoloLayer?(lyid: number): void | Promise<void>;
   onShowAllLayers?(): void | Promise<void>;
-  onBackToEditor: () => void;
   onSyncPsd?: () => void;
   onMigrateSourceLayers?: () => void;
   onAttach: (v: Attachment) => void;
@@ -354,64 +352,59 @@ export function LayerPsPanel({
         />
       )}
 
-      {/* 顶栏：撤销/重做 + 下载 + 返回建模 + 折叠 */}
-      <div className={`flex flex-wrap items-center justify-between gap-1.5 border-b border-border bg-background px-2 py-1.5 ${macTopFlush ? "desktop-titlebar-drag" : ""}`}>
-        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold whitespace-nowrap">
-          <Layers size={15} className="text-primary" /> 图层
-          <span className="font-mono text-[9px] font-normal text-muted">({layers.length})</span>
-        </span>
-        <div className="flex shrink-0 flex-nowrap items-center gap-0.5">
-          <button
-            type="button"
-            disabled={writeDisabled || !canUndoRev}
-            title={`撤销上一修订 (${formatPsKey("Ctrl+Z")})`}
-            aria-label="撤销修订"
-            onClick={() => canUndoRev && void ctrl.checkout(revisions[curRevIdx + 1]!.revId)}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900 disabled:opacity-35"
-          >
-            <Undo2 size={15} />
-          </button>
-          <button
-            type="button"
-            disabled={writeDisabled || !canRedoRev}
-            title={`重做修订 (${formatPsKey("Ctrl+Shift+Z")})`}
-            aria-label="重做修订"
-            onClick={() => canRedoRev && void ctrl.checkout(revisions[curRevIdx - 1]!.revId)}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900 disabled:opacity-35"
-          >
-            <Redo2 size={15} />
-          </button>
-          <button
-            type="button"
-            disabled={exportDisabled || !state?.initialized}
-            title="导出分层 PSD"
-            aria-label="下载 PSD"
-            onClick={() => ctrl.downloadPsd()}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900 disabled:opacity-35"
-          >
-            <Download size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={onBackToEditor}
-            className="ml-0.5 h-7 shrink-0 whitespace-nowrap rounded-md border border-border-strong bg-surface px-1.5 text-[10px] text-slate-700 hover:bg-secondary hover:text-slate-900"
-          >
-            返回建模
-          </button>
-          {onCollapse && (
+      {/* 顶栏：仅首行 40px 承接 macOS 拖动带，导航统一收口至左侧顶栏 */}
+      <div className="border-b border-border bg-background">
+        <div className={`flex items-center justify-between gap-1.5 px-2 ${macTopFlush ? "desktop-titlebar-drag h-10" : "py-1.5"}`}>
+          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold whitespace-nowrap">
+            <Layers size={15} className="text-primary" /> 图层
+            <span className="font-mono text-[9px] font-normal text-muted">({layers.length})</span>
+          </span>
+          <div className="flex shrink-0 flex-nowrap items-center gap-0.5">
             <button
               type="button"
-              aria-label="隐藏图层面板"
-              title={`隐藏图层面板 (${formatPsKey("Shift+Tab")} / F7)`}
-              onClick={onCollapse}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900"
+              disabled={writeDisabled || !canUndoRev}
+              title={`撤销上一修订 (${formatPsKey("Ctrl+Z")})`}
+              aria-label="撤销修订"
+              onClick={() => canUndoRev && void ctrl.checkout(revisions[curRevIdx + 1]!.revId)}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900 disabled:opacity-35"
             >
-              <PanelRightClose size={16} />
+              <Undo2 size={15} />
             </button>
-          )}
+            <button
+              type="button"
+              disabled={writeDisabled || !canRedoRev}
+              title={`重做修订 (${formatPsKey("Ctrl+Shift+Z")})`}
+              aria-label="重做修订"
+              onClick={() => canRedoRev && void ctrl.checkout(revisions[curRevIdx - 1]!.revId)}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900 disabled:opacity-35"
+            >
+              <Redo2 size={15} />
+            </button>
+            <button
+              type="button"
+              disabled={exportDisabled || !state?.initialized}
+              title="导出分层 PSD"
+              aria-label="下载 PSD"
+              onClick={() => ctrl.downloadPsd()}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900 disabled:opacity-35"
+            >
+              <Download size={15} />
+            </button>
+            {onCollapse && (
+              <button
+                type="button"
+                aria-label="隐藏图层面板"
+                title={`隐藏图层面板 (${formatPsKey("Shift+Tab")} / F7)`}
+                onClick={onCollapse}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900"
+              >
+                <PanelRightClose size={16} />
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex w-full min-w-0 items-center gap-1.5 overflow-hidden">
+        <div className="flex w-full min-w-0 items-center gap-1.5 overflow-hidden px-2 pb-1.5">
           {revisions.length > 0 && (
             <select
               aria-label="切换修订版本"

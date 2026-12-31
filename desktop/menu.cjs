@@ -4,11 +4,10 @@ const { Menu } = require("electron");
 const { RUNTIME_ENV_REF } = require("./constants.cjs");
 
 /**
- * 构建并安装原生中文应用菜单，替代 Electron 默认英文菜单，
- * 并将设置、导航、更新等业务入口统一派发到渲染层处理。
+ * 按目标平台组装原生中文应用菜单模板，统一对齐 macOS / Windows 系统标准角色与快捷键。
  */
-function createAppMenu(handlers) {
-  const isMac = process.platform === "darwin";
+function buildAppMenuTemplate(handlers, platform = process.platform) {
+  const isMac = platform === "darwin";
 
   const dispatch = (cmd) => handlers.dispatchCommand(cmd);
 
@@ -21,23 +20,23 @@ function createAppMenu(handlers) {
       label: "检查更新…",
       click: () => dispatch({ type: "check-update" }),
     },
-    { type: "separator" },
     {
       label: "设置…",
       accelerator: "CmdOrCtrl+,",
       click: () => dispatch({ type: "open-settings" }),
     },
     { type: "separator" },
+    { role: "services", label: "服务" },
+    { type: "separator" },
+    { role: "hide", label: "隐藏 SekiLive" },
+    { role: "hideOthers", label: "隐藏其他" },
+    { role: "unhide", label: "全部显示" },
+    { type: "separator" },
     {
       label: "重启本地后端",
       click: () => handlers.restartBackend(),
     },
-    { type: "separator" },
-    {
-      label: "退出 SekiLive",
-      accelerator: "CmdOrCtrl+Q",
-      click: () => handlers.quitApp(),
-    },
+    { role: "quit", label: "退出 SekiLive" },
   ];
 
   const fileSubmenu = [
@@ -45,6 +44,11 @@ function createAppMenu(handlers) {
       label: "新建项目…",
       accelerator: "CmdOrCtrl+N",
       click: () => dispatch({ type: "new-project" }),
+    },
+    {
+      label: "快速切换项目…",
+      accelerator: "CmdOrCtrl+K",
+      click: () => dispatch({ type: "quick-switch" }),
     },
     {
       label: "导入文件…",
@@ -134,30 +138,41 @@ function createAppMenu(handlers) {
     },
   ];
 
+  // 视图与开发者快捷键按平台对齐，避免 Windows Ctrl+Alt+I 与输入法/显卡热键冲突
   const viewSubmenu = [
-    { label: "重新加载", role: "reload" },
-    { label: "强制重新加载", role: "forceReload" },
+    { label: "重新加载", role: "reload", accelerator: "CmdOrCtrl+R" },
+    { label: "强制重新加载", role: "forceReload", accelerator: "CmdOrCtrl+Shift+R" },
     { type: "separator" },
-    { label: "重置缩放", role: "resetZoom" },
-    { label: "放大", role: "zoomIn" },
-    { label: "缩小", role: "zoomOut" },
+    { label: "重置缩放", role: "resetZoom", accelerator: "CmdOrCtrl+0" },
+    { label: "放大", role: "zoomIn", accelerator: "CmdOrCtrl+Plus" },
+    { label: "缩小", role: "zoomOut", accelerator: "CmdOrCtrl+-" },
     { type: "separator" },
-    { label: "切换全屏", role: "togglefullscreen" },
+    {
+      label: "切换全屏",
+      role: "togglefullscreen",
+      accelerator: isMac ? "Ctrl+Command+F" : "F11",
+    },
     {
       label: "开发者工具",
       role: "toggleDevTools",
-      accelerator: "CmdOrCtrl+Alt+I",
+      accelerator: isMac ? "Alt+Command+I" : "Ctrl+Shift+I",
     },
   ];
 
-  const windowSubmenu = [
-    { label: "最小化", role: "minimize" },
-    {
-      label: "隐藏到托盘",
-      accelerator: "CmdOrCtrl+W",
-      click: () => handlers.hideToTray(),
-    },
-  ];
+  // macOS 补齐标准窗口管理角色，Windows 仅保留最小化与关闭窗口（不混入 macOS 专用角色）
+  const windowSubmenu = isMac
+    ? [
+        { role: "minimize", label: "最小化" },
+        { role: "zoom", label: "缩放" },
+        { type: "separator" },
+        { role: "front", label: "前置全部窗口" },
+        { type: "separator" },
+        { role: "close", label: "关闭窗口" },
+      ]
+    : [
+        { role: "minimize", label: "最小化" },
+        { role: "close", label: "关闭窗口", accelerator: "Ctrl+W" },
+      ];
 
   const template = [];
   if (isMac) {
@@ -188,11 +203,21 @@ function createAppMenu(handlers) {
     });
   }
 
+  return template;
+}
+
+/**
+ * 构建并安装原生中文应用菜单，替代 Electron 默认英文菜单，
+ * 并将设置、导航、更新等业务入口统一派发到渲染层处理。
+ */
+function createAppMenu(handlers) {
+  const template = buildAppMenuTemplate(handlers, process.platform);
   const menu = Menu.buildFromTemplate(template);
   Menu.setApplicationMenu(menu);
   return menu;
 }
 
 module.exports = {
+  buildAppMenuTemplate,
   createAppMenu,
 };

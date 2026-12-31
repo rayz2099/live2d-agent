@@ -50,6 +50,7 @@ export type KeybindingActionId =
   | "decompose.undo"
   | "decompose.redo"
   // 通用
+  | "general.quickSwitch"
   | "general.openSettings"
   | "general.save";
 
@@ -125,6 +126,7 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
   { id: "decompose.redo", scope: "decompose", label: "重做修订", defaultBinding: "Mod+Shift+Z", aliases: ["Mod+Y"] },
 
   // ── 通用 ──
+  { id: "general.quickSwitch", scope: "general", label: "快速切换项目", defaultBinding: "Mod+K" },
   { id: "general.openSettings", scope: "general", label: "打开设置", defaultBinding: "Mod+," },
   { id: "general.save", scope: "general", label: "保存工程", defaultBinding: "Mod+S", cubismKeyId: "save" },
 ];

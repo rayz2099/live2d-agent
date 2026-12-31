@@ -1,7 +1,11 @@
-import { copyFile, cp, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
-import { join } from "node:path";
-import { isRigStrategyId, type RigStrategyId } from "../rig-strategy";
+import { createCanvas, ImageData } from "@napi-rs/canvas";
+import { copyFile, cp, mkdir, readdir, realpath, rename, rm, stat, unlink } from "node:fs/promises";
+import { join, sep } from "node:path";
 import type { Reasoning } from "../config";
+import { psdPreview } from "../library/psd-preview";
+import { encodePngRgba } from "../psd-doc/png-codec";
+import { PsdDocStore } from "../psd-doc/store";
+import { isRigStrategyId, type RigStrategyId } from "../rig-strategy";
 
 /** 项目绑定的对话模型引用；与用户 Settings 中的 providerId/modelId 对应，可选覆盖推理强度。 */
 export interface ModelRef {
@@ -36,6 +40,8 @@ export interface ProjectSummary extends SessionMeta {
   savedAt: string | null;
   lastExportAt: string | null;
   thumbnail: boolean;
+  /** 服务端已解析的有效缩略图地址（含回收站标记），无可用 PNG 时为 null。 */
+  thumbnailUrl?: string | null;
   /** 当前会话是否已在内存中激活（可选，由运行态接口补充）。 */
   active?: boolean;
   /** 当前项目是否有 AI 任务正在运行（用于列表页并行运行态展示）。 */
@@ -63,6 +69,229 @@ export interface SessionPaths {
 export class SessionNotFound extends Error {}
 
 const ID_RE = /^\d{8}-\d{6}-[0-9a-f]{4}$/;
+const THUMBNAIL_MAX_EDGE = 1280;
+const thumbnailInFlight = new Map<string, Promise<string | null>>();
+
+/** 校验候选文件真实路径位于项目目录内且为非空普通文件，阻断软链接越界读取。 */
+async function resolveSafeFileInRoot(realRoot: string, candidate: string): Promise<string | null> {
+  try {
+    const realTarget = await realpath(candidate);
+    if (!realTarget.startsWith(`${realRoot}${sep}`)) return null;
+    const info = await stat(realTarget);
+    return info.isFile() && info.size > 0 ? realTarget : null;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw err;
+  }
+}
+
+/** 校验候选 PSD 文件位于项目目录内且头部包含 8BPS 魔数，避免占位文本或损坏文件误触发解码。 */
+async function resolveSafePsdInRoot(realRoot: string, candidate: string): Promise<string | null> {
+  const safePath = await resolveSafeFileInRoot(realRoot, candidate);
+  if (!safePath) return null;
+  const header = await Bun.file(safePath).slice(0, 4).bytes();
+  if (
+    header.byteLength < 4 ||
+    header[0] !== 0x38 ||
+    header[1] !== 0x42 ||
+    header[2] !== 0x50 ||
+    header[3] !== 0x53
+  ) {
+    return null;
+  }
+  return safePath;
+}
+
+/** 解析项目目录内可用于按需合成缩略图的编辑态 PSD 或源 PSD 路径。 */
+async function resolveThumbnailPsdSources(realRoot: string): Promise<{
+  hasPsdDoc: boolean;
+  psdPath: string | null;
+}> {
+  const headPath = await resolveSafeFileInRoot(realRoot, join(realRoot, "psd-doc", "head.json"));
+  const psdCandidates = [
+    join(realRoot, "input.psd"),
+    join(realRoot, "psd-doc", "original.psd"),
+    join(realRoot, "spine-editor", "source.psd"),
+    join(realRoot, "spine", "source.psd"),
+  ];
+  let psdPath: string | null = null;
+  for (const candidate of psdCandidates) {
+    psdPath = await resolveSafePsdInRoot(realRoot, candidate);
+    if (psdPath) break;
+  }
+  return { hasPsdDoc: headPath !== null, psdPath };
+}
+
+/** 仅用于列表判定：检查项目是否具备可按需合成缩略图的 psd-doc 或合法 PSD 源。 */
+export async function hasProjectThumbnailSource(rootDir: string): Promise<boolean> {
+  let realRoot: string;
+  try {
+    realRoot = await realpath(rootDir);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    throw err;
+  }
+  const { hasPsdDoc, psdPath } = await resolveThumbnailPsdSources(realRoot);
+  return hasPsdDoc || psdPath !== null;
+}
+
+/** 将超大图层合成结果等比缩放至缩略图上限后再编码为 PNG，兼顾画质与传输体积。 */
+function encodeThumbnailRgba(rgba: { width: number; height: number; data: Uint8ClampedArray }): Uint8Array {
+  const maxDim = Math.max(rgba.width, rgba.height);
+  if (maxDim <= THUMBNAIL_MAX_EDGE) {
+    return encodePngRgba(rgba);
+  }
+  const src = createCanvas(rgba.width, rgba.height);
+  const srcCtx = src.getContext("2d");
+  srcCtx.putImageData(new ImageData(new Uint8ClampedArray(rgba.data), rgba.width, rgba.height), 0, 0);
+  const scale = THUMBNAIL_MAX_EDGE / maxDim;
+  const dstW = Math.max(1, Math.round(rgba.width * scale));
+  const dstH = Math.max(1, Math.round(rgba.height * scale));
+  const dst = createCanvas(dstW, dstH);
+  dst.getContext("2d").drawImage(src, 0, 0, dstW, dstH);
+  return new Uint8Array(dst.toBuffer("image/png"));
+}
+
+/** 原子写入项目根目录 thumbnail.png 缓存，避免并发读到半截 PNG 文件。 */
+async function writeThumbnailAtomic(targetPath: string, pngBytes: Uint8Array): Promise<string> {
+  const tmpPath = `${targetPath}.tmp-${crypto.randomUUID()}`;
+  try {
+    await Bun.write(tmpPath, pngBytes);
+    await rename(tmpPath, targetPath);
+    return targetPath;
+  } catch (err) {
+    await unlink(tmpPath).catch(() => undefined);
+    throw err;
+  }
+}
+
+/**
+ * 解析项目缩略图 PNG 路径；若磁盘尚无现成 PNG 但存在 psd-doc 或合法 PSD，
+ * 按需合成渲染并原子落盘缓存为项目根目录 `thumbnail.png`，合并同项目并发请求。
+ */
+export async function ensureProjectThumbnailPath(
+  rootDir: string,
+  engine?: ProjectEngine,
+): Promise<string | null> {
+  const existing = await resolveProjectThumbnailPath(rootDir, engine);
+  if (existing) return existing;
+
+  let realRoot: string;
+  try {
+    realRoot = await realpath(rootDir);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw err;
+  }
+
+  const inflight = thumbnailInFlight.get(realRoot);
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<string | null> => {
+    const { hasPsdDoc, psdPath } = await resolveThumbnailPsdSources(realRoot);
+    let pngBytes: Uint8Array | null = null;
+    if (hasPsdDoc) {
+      const docStore = new PsdDocStore(realRoot);
+      const rgba = await docStore.renderComposite();
+      if (rgba.width > 0 && rgba.height > 0) {
+        pngBytes = encodeThumbnailRgba(rgba);
+      }
+    } else if (psdPath) {
+      const preview = await psdPreview(psdPath);
+      if (preview.png.byteLength > 0) {
+        pngBytes = preview.png;
+      }
+    }
+    if (!pngBytes) return null;
+    return await writeThumbnailAtomic(join(realRoot, "thumbnail.png"), pngBytes);
+  })();
+
+  thumbnailInFlight.set(realRoot, task);
+  try {
+    return await task;
+  } finally {
+    if (thumbnailInFlight.get(realRoot) === task) {
+      thumbnailInFlight.delete(realRoot);
+    }
+  }
+}
+
+/** 校验候选缩略图真实路径位于项目目录内且为非空普通文件，阻断软链接越界读取。 */
+async function resolveSafePngInRoot(realRoot: string, candidate: string): Promise<string | null> {
+  return resolveSafeFileInRoot(realRoot, candidate);
+}
+
+/** 读取指定目录下的首个非隐藏 PNG 文件，保持稳定字典序供缩略图展示。 */
+async function findFirstPngInDir(realRoot: string, dir: string): Promise<string | null> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw err;
+  }
+  const pngs = names.filter((n) => !n.startsWith(".") && n.toLowerCase().endsWith(".png")).sort();
+  for (const name of pngs) {
+    const hit = await resolveSafePngInRoot(realRoot, join(dir, name));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * 统一解析项目缩略图 PNG 路径，供项目列表判定与 `/api/projects/:id/thumbnail` 共用，
+ * 避免两处各自判断导致列表显示文字占位而服务端实际有图，或回收站项目找不到图。
+ *
+ * 优先级：显式封面（thumbnail.png / preview.png）→ 原画整图（decompose/original.png / psd-doc/original.png / input.png）
+ * → 附件首张 PNG（attachments/）→ 对应引擎贴图首张 PNG（live2d-editor/images 或 spine-editor/images）。
+ */
+export async function resolveProjectThumbnailPath(
+  rootDir: string,
+  engine?: ProjectEngine,
+): Promise<string | null> {
+  let realRoot: string;
+  try {
+    realRoot = await realpath(rootDir);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw err;
+  }
+
+  const fixedCandidates = [
+    join(realRoot, "thumbnail.png"),
+    join(realRoot, "preview.png"),
+    join(realRoot, "decompose", "original.png"),
+    join(realRoot, "psd-doc", "original.png"),
+    join(realRoot, "input.png"),
+  ];
+  for (const candidate of fixedCandidates) {
+    const hit = await resolveSafePngInRoot(realRoot, candidate);
+    if (hit) return hit;
+  }
+
+  const imageDirs =
+    engine === "spine-editor"
+      ? [
+          join(realRoot, "attachments"),
+          join(realRoot, "spine-editor", "images"),
+          join(realRoot, "live2d-editor", "images"),
+        ]
+      : [
+          join(realRoot, "attachments"),
+          join(realRoot, "live2d-editor", "images"),
+          join(realRoot, "spine-editor", "images"),
+        ];
+  for (const dir of imageDirs) {
+    const hit = await findFirstPngInDir(realRoot, dir);
+    if (hit) return hit;
+  }
+  return null;
+}
 
 /** 时间前缀让目录按创建顺序排列，随机后缀避免同一秒内冲突。 */
 function newId(now: Date): string {
@@ -238,9 +467,19 @@ export class SessionStore {
         : [join(p.root, "live2d-editor", "project.json")];
     const times = await Promise.all(savePaths.map(path => this.modified(path)));
     const saved = times.filter((t): t is string => t !== null).sort();
-    const thumb = Bun.file(join(p.root, "thumbnail.png"));
-    return { ...meta, savedAt: saved.length ? saved[saved.length - 1]! : null,
-      lastExportAt: await this.modified(join(p.root, "output", "export.json")), thumbnail: await thumb.exists() };
+    const thumbPath = await resolveProjectThumbnailPath(p.root, meta.engine);
+    const hasThumb = thumbPath !== null || (await hasProjectThumbnailSource(p.root));
+    const inTrash = baseRoot === this.trashRoot();
+    const thumbnailUrl = hasThumb
+      ? `/api/projects/${meta.id}/thumbnail${inTrash ? "?trash=1" : ""}`
+      : null;
+    return {
+      ...meta,
+      savedAt: saved.length ? saved[saved.length - 1]! : null,
+      lastExportAt: await this.modified(join(p.root, "output", "export.json")),
+      thumbnail: hasThumb,
+      thumbnailUrl,
+    };
   }
 
   summary(meta: SessionMeta): Promise<ProjectSummary> {

@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -187,6 +188,21 @@ export function SpineEditorWorkbench({ id, editorSlot }: { id: string; editorSlo
       if (bridge) await bridge.syncFromPsd();
     },
   });
+
+  const decomposeCtrlRef = useRef(decomposeCtrl);
+  decomposeCtrlRef.current = decomposeCtrl;
+
+  // 订阅后台 psd_doc_changed 事件，在拆图视图下自动跟随最新修订刷新图层树与画布。
+  useEffect(() => {
+    if (!bridge) return;
+    bridge.setOnPsdDocChanged((ev) => {
+      const ctrl = decomposeCtrlRef.current;
+      if (bridgeState.stageMode === "decompose" && ctrl.state?.revId !== ev.revId) {
+        void ctrl.refresh();
+      }
+    });
+    return () => bridge.setOnPsdDocChanged(null);
+  }, [bridge, bridgeState.stageMode]);
 
   // 关闭顶部菜单。
   useEffect(() => {
@@ -669,9 +685,10 @@ export function SpineEditorWorkbench({ id, editorSlot }: { id: string; editorSlo
         {/* 展开态：右侧铺满顶栏以下高度的独立 fixed 悬浮对话窗（不挤占底层编辑器布局、零抖动，常驻挂载不断连） */}
         <aside
           data-spine-chat-dock="true"
+          data-no-drag="true"
           data-open={chatOpen ? "true" : "false"}
           aria-hidden={!chatOpen}
-          style={{ width: chatWidth, contain: "layout style" }}
+          style={{ width: chatWidth, contain: "layout style", WebkitAppRegion: "no-drag" } as CSSProperties}
           className={`fixed top-[54px] right-2.5 bottom-2.5 z-50 flex max-w-[calc(100vw-20px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border-strong bg-background shadow-[0_18px_48px_rgba(15,23,42,0.18),0_2px_8px_rgba(15,23,42,0.08)] transition-opacity duration-120 ${
             chatOpen
               ? "pointer-events-auto visible opacity-100"
@@ -717,9 +734,15 @@ export function SpineEditorWorkbench({ id, editorSlot }: { id: string; editorSlo
                 <button
                   type="button"
                   data-testid="agent-chat-close"
+                  data-no-drag="true"
                   aria-label="收起智能助手"
                   title={`收起为图标 (${toggleHint} / Esc)`}
-                  onClick={() => setChatOpen(false)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setChatOpen(false);
+                  }}
+                  style={{ WebkitAppRegion: "no-drag" } as CSSProperties}
                   className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded border border-border bg-surface text-muted hover:bg-accent hover:text-foreground"
                 >
                   <X className="size-3.5" />

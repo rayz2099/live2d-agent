@@ -50,6 +50,7 @@ export function DecomposeStage({
   readOnly = false,
   agentLocked = false,
   macTopFlush = false,
+  showBackToLibrary = false,
   workspaceMode,
   onChangeWorkspaceMode,
   showTopBar = true,
@@ -67,6 +68,7 @@ export function DecomposeStage({
   readOnly?: boolean;
   agentLocked?: boolean;
   macTopFlush?: boolean;
+  showBackToLibrary?: boolean;
   workspaceMode?: LayerWorkspaceMode;
   onChangeWorkspaceMode?(next: LayerWorkspaceMode): void;
   showTopBar?: boolean;
@@ -430,6 +432,7 @@ export function DecomposeStage({
           workspaceMode={workspaceMode}
           agentLocked={agentLocked}
           macTopFlush={macTopFlush}
+          showBackToLibrary={showBackToLibrary}
           onChangeWorkspaceMode={onChangeWorkspaceMode}
           chrome={chrome}
           onToggleChrome={onToggleChrome}

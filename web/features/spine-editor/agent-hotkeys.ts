@@ -213,6 +213,9 @@ export function buildAgentSettingsGroups(map: AgentHotkeyMap = storeState.snapsh
 }
 
 export function isMacPlatform(): boolean {
+  // 桌面端优先采信原生注入的 desktopPlatform，防止 Windows 渲染进程受 UA 干扰误显 ⌘。
+  const dp = typeof document !== "undefined" ? document.documentElement?.dataset?.desktopPlatform : undefined;
+  if (dp) return dp === "darwin";
   if (typeof navigator === "undefined") return false;
   return /mac|iphone|ipad|ipod/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
 }

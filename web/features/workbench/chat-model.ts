@@ -85,6 +85,7 @@ export class ChatController {
   private ws: WebSocket | null = null;
   private wsBridge: ChatWsBridge | null = null;
   private canvasContextProvider: (() => unknown) | null = null;
+  private onRewind: ((rewoundText: string) => void) | null = null;
   private seq = 0;
   private bubble: number | null = null;
   private thinking: number | null = null;
@@ -105,6 +106,20 @@ export class ChatController {
   }
   setCanvasContextProvider(provider: (() => unknown) | null) {
     this.canvasContextProvider = provider;
+  }
+  setOnRewind(handler: ((rewoundText: string) => void) | null) {
+    this.onRewind = handler;
+  }
+  /** 将历史条目转换为界面消息列表，供 hello 握手与 rewind 广播复用。 */
+  private mapHistory(history: readonly HistoryItem[]): Message[] {
+    return history.map(h => ({
+      id: ++this.seq,
+      role: h.role,
+      text: h.text,
+      images: h.images,
+      ...(h.toolInput ? { toolInput: h.toolInput } : {}),
+      ...(h.tool ? { op: h.tool.name, state: h.tool.isError ? "err" as const : "ok" as const } : {}),
+    }));
   }
   sendRaw(payload: Record<string, unknown>): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
@@ -184,14 +199,7 @@ export class ChatController {
     switch (event.type) {
       case "activating": this.update({ connection: "连接中…" }); break;
       case "hello": {
-        const messages: Message[] = event.history.map(h => ({
-          id: ++this.seq,
-          role: h.role,
-          text: h.text,
-          images: h.images,
-          ...(h.toolInput ? { toolInput: h.toolInput } : {}),
-          ...(h.tool ? { op: h.tool.name, state: h.tool.isError ? "err" as const : "ok" as const } : {}),
-        }));
+        const messages = this.mapHistory(event.history);
         const isExt = Boolean(event.externalBusy || (event.busy && typeof event.phase === "string" && event.phase.startsWith("外部 Agent")));
         const restoredPhase = event.busy && event.phase ? event.phase : "思考中";
         this.extBusy = isExt;
@@ -219,7 +227,8 @@ export class ChatController {
         break;
       }
       case "project_updated":
-        // 外部 Agent 修改工程后静默触发视图刷新，不向对话记录写入冗余气泡。
+      case "psd_doc_changed":
+        // 外部 Agent 或后台拆图修订落盘后静默触发视图刷新，不向对话记录写入冗余气泡。
         this.changed();
         break;
       case "fatal":
@@ -246,6 +255,12 @@ export class ChatController {
           messages: [{ id: ++this.seq, role: "assistant", kind: "note", text: event.note, images: [] }],
           queue: 0,
         });
+        break;
+      case "history_rewound":
+        this.bubble = null;
+        this.thinking = null;
+        this.update({ messages: this.mapHistory(event.history), queue: 0 });
+        this.onRewind?.(event.rewoundText);
         break;
       case "queue": this.update({ queue: event.steering.length + event.followUp.length }); break;
       case "thinking":
@@ -326,6 +341,14 @@ export class ChatController {
     this.ws.send(JSON.stringify(payload));
     this.update({ messages: this.state.messages.filter(m => m.kind !== "hint") });
     this.add({ role: "user", text, images }); this.bubble = null; return true;
+  }
+  /** 请求服务端将上下文回退到第 userIndex 条（0-based）用户消息之前；运行态直接拒绝发送。 */
+  rewind(userIndex: number): boolean {
+    if (!this.state.connected || this.state.busy || this.extBusy || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    this.ws.send(JSON.stringify({ type: "rewind", userIndex }));
+    return true;
   }
   abort = () => {
     if (!this.internalBusy || this.state.stopping || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;

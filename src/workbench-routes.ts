@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, realpath, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ForbiddenSessionError } from "./auth/ownership";
 import { resolveRequestUser, UnauthorizedError } from "./auth/routes";
@@ -20,14 +20,13 @@ import {
   type ExportRecord,
 } from "./export-delivery";
 import { AssetLibrary, LibraryError, type Asset } from "./library";
-import { checkedFile } from "./library/inspect";
 import { createEmptySpineEditorProject, createLive2dEditorEmptyProject, createProjectFromAsset } from "./library/project-create";
 import { psdPreview } from "./library/psd-preview";
 import { Live2dEditorError } from "./live2d-editor/types";
 import type { Logger } from "./log";
 import { exportProjectPsd, hasProjectPsd } from "./psd-export";
 import { ProjectBusyError, type SessionService } from "./session/service";
-import { SessionNotFound, type ModelRef, type ProjectEngine } from "./session/store";
+import { ensureProjectThumbnailPath, SessionNotFound, type ModelRef, type ProjectEngine } from "./session/store";
 import { SettingsError, type SettingsStore } from "./settings/store";
 import { SpineEditorError } from "./spine-editor/types";
 
@@ -403,35 +402,21 @@ export function workbenchRoutes(deps: Deps) {
         const inTrash = new URL(req.url).searchParams.get("trash") === "1";
         const meta = inTrash ? await sessions.store.getTrashed(id) : await sessions.store.get(id);
         const paths = inTrash ? sessions.store.trashPaths(id) : sessions.store.paths(id);
-        const file = Bun.file(join(paths.root, "thumbnail.png"));
-        if (await file.exists()) {
-          return new Response(file, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+        const thumbPath = await ensureProjectThumbnailPath(paths.root, meta.engine);
+        if (!thumbPath) {
+          return new Response("No thumbnail", { status: 404 });
         }
-        const realRoot = await realpath(paths.root);
-        if (meta.engine === "spine-editor") {
-          const imagesDir = join(realRoot, "spine-editor", "images");
-          if (existsSync(imagesDir)) {
-            const images = await sessions.spineEditorStore.listImageFiles(id);
-            if (images[0]) {
-              const safePng = await checkedFile(imagesDir, images[0]);
-              return new Response(Bun.file(safePng), {
-                headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
-              });
-            }
-          }
-        } else {
-          const imagesDir = join(realRoot, "live2d-editor", "images");
-          if (existsSync(imagesDir)) {
-            const images = await sessions.live2dEditorStore.listImageFiles(id);
-            if (images[0]) {
-              const safePng = await checkedFile(imagesDir, images[0]);
-              return new Response(Bun.file(safePng), {
-                headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
-              });
-            }
-          }
+        const info = await stat(thumbPath);
+        const etag = `W/"${info.size}-${Math.trunc(info.mtimeMs)}"`;
+        if (req.headers.get("if-none-match") === etag) {
+          return new Response(null, {
+            status: 304,
+            headers: { ETag: etag, "Cache-Control": "private, no-cache" },
+          });
         }
-        return new Response("No thumbnail", { status: 404 });
+        return new Response(Bun.file(thumbPath), {
+          headers: { "Content-Type": "image/png", "Cache-Control": "private, no-cache", ETag: etag },
+        });
       }),
     },
     "/api/projects/:id/exports": {

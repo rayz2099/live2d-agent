@@ -174,3 +174,64 @@ export function RenameProjectDialog({
     </Modal>
   );
 }
+
+/** 移入回收站前二次确认，避免画师在右键菜单中误点触发列表移除。 */
+export function TrashProjectDialog({
+  project,
+  close,
+  confirm,
+}: {
+  project: ProjectSummary;
+  close(): void;
+  confirm(project: ProjectSummary): Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+
+  return (
+    <Modal title="移入回收站" close={close}>
+      <div className="flex flex-col gap-4 px-5 pt-3 pb-5 text-xs leading-relaxed text-muted">
+        <p className="m-0 text-foreground">
+          确定将「<b>{project.name}</b>」移入回收站吗？
+        </p>
+        <p className="m-0">移入回收站不会删除工程文件，可在回收站页签随时恢复。</p>
+        {error && (
+          <p className="m-0 rounded-md bg-danger-soft p-2 !text-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" disabled={busy} onClick={close}>
+            取消
+          </Button>
+          <Button
+            type="button"
+            className="bg-danger text-white hover:bg-danger/90"
+            disabled={busy}
+            onClick={async () => {
+              if (busy) return;
+              setBusy(true);
+              setError("");
+              try {
+                await confirm(project);
+                if (active.current) close();
+              } catch (err) {
+                if (active.current) {
+                  setError(err instanceof Error ? err.message : String(err));
+                  setBusy(false);
+                }
+              }
+            }}
+          >
+            {busy ? "处理中…" : "确认移入回收站"}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

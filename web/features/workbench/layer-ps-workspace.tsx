@@ -528,6 +528,7 @@ export function LayerPsWorkspace({
           readOnly={readOnly}
           agentLocked={agentLocked}
           macTopFlush={macTopFlush}
+          showBackToLibrary={Boolean(topFlush)}
           workspaceMode={effectiveMode}
           onChangeWorkspaceMode={handleChangeWorkspaceMode}
           showTopBar={chrome.showTopBar}
@@ -562,7 +563,6 @@ export function LayerPsWorkspace({
           onCollapse={() => handleToggleChrome("showLayers")}
           onSoloLayer={handleSoloLayer}
           onShowAllLayers={handleShowAllLayers}
-          onBackToEditor={onBackToEditor}
           onSyncPsd={onSyncPsd}
           onMigrateSourceLayers={onMigrateSourceLayers}
           onAttach={onAttach}

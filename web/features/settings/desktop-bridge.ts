@@ -58,6 +58,7 @@ export interface DesktopActionResult {
 export type DesktopMenuCommand =
   | { type: "open-settings"; tab?: "providers" | "mcp" | "keybindings" | "performance" | "environment" | "about" }
   | { type: "navigate-home" }
+  | { type: "quick-switch" }
   | { type: "check-update" }
   | { type: "new-project" }
   | { type: "import-files" }

@@ -103,6 +103,7 @@ export async function getDecomposePipelineJob(
 ): Promise<{ job: PipelineJobView }> {
   const res = await fetch(
     `/api/sessions/${encodeURIComponent(sessionId)}/decompose/pipeline/jobs/${encodeURIComponent(jobId)}`,
+    { cache: "no-store" },
   );
   return readJsonOrThrow(res);
 }

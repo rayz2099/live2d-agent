@@ -652,14 +652,15 @@ describe("PS-style Layer UI & ModelPicker reasoning switcher", () => {
     expect(calls.checkouts.length).toBe(0);
   });
 
-  test("ps-stage-topbar keeps fixed single-row h-7 flex-nowrap in composite and layer modes", () => {
+  test("ps-stage-topbar keeps single-row min-h-8 flex-nowrap in composite and layer modes", () => {
     const { ctrl } = makeMockController({ stageMode: "composite" });
     const view = render(
       <LayerPsWorkspace ctrl={ctrl} onBackToEditor={() => {}} onAttach={() => {}} />,
     );
     const barComposite = view.getByTestId("ps-stage-topbar");
-    expect(barComposite.className).toContain("h-7");
+    expect(barComposite.className).toContain("min-h-8");
     expect(barComposite.className).toContain("flex-nowrap");
+    expect(barComposite.className).toContain("overflow-y-hidden");
     expect(barComposite.className).not.toContain("flex-wrap");
 
     const { ctrl: layerCtrl } = makeMockController({ stageMode: "layer" });
@@ -667,7 +668,7 @@ describe("PS-style Layer UI & ModelPicker reasoning switcher", () => {
       <LayerPsWorkspace ctrl={layerCtrl} onBackToEditor={() => {}} onAttach={() => {}} />,
     );
     const barLayer = view.getByTestId("ps-stage-topbar");
-    expect(barLayer.className).toContain("h-7");
+    expect(barLayer.className).toContain("min-h-8");
     expect(barLayer.className).toContain("flex-nowrap");
     expect(barLayer.className).not.toContain("flex-wrap");
   });
@@ -733,11 +734,11 @@ describe("PS-style Layer UI & ModelPicker reasoning switcher", () => {
         <LayerPsWorkspace ctrl={ctrl} onBackToEditor={() => {}} onAttach={() => {}} />,
       );
       expect(embeddedView.queryByTestId("ps-tool-rail-mac-drag")).toBeNull();
-      expect(embeddedView.getByTestId("ps-stage-topbar").className).toContain("h-7");
+      expect(embeddedView.getByTestId("ps-stage-topbar").className).toContain("min-h-8");
       expect(embeddedView.getByTestId("ps-stage-topbar").className).not.toContain("pl-[78px]");
       embeddedView.unmount();
 
-      // 3) Windows 桌面端（win32）严格隔离：绝不出现 macOS 左侧空洞或拖拽带
+      // 3) Windows 桌面端（win32）严格隔离：绝不出现 macOS 左侧空洞或拖拽带，且顶栏保留 min-h-8 防 6px 横向滚动条裁切按钮
       win.live2dDesktop = { isDesktop: true, platform: "win32" };
       const winView = render(
         <LayerPsWorkspace ctrl={ctrl} topFlush onBackToEditor={() => {}} onAttach={() => {}} />,
@@ -746,7 +747,7 @@ describe("PS-style Layer UI & ModelPicker reasoning switcher", () => {
       expect(winView.queryByTestId("ps-tool-rail-mac-drag")).toBeNull();
       const winTopbar = winView.getByTestId("ps-stage-topbar");
       expect(winTopbar.getAttribute("data-mac-titlebar")).toBeNull();
-      expect(winTopbar.className).toContain("h-7");
+      expect(winTopbar.className).toContain("min-h-8");
       expect(winTopbar.className).not.toContain("pl-[78px]");
       expect(winTopbar.className).not.toContain("pl-[46px]");
       expect(winTopbar.className).not.toContain("desktop-titlebar-drag");
@@ -756,5 +757,39 @@ describe("PS-style Layer UI & ModelPicker reasoning switcher", () => {
       else win.live2dDesktop = prevBridge;
       delete document.documentElement.dataset.desktopPlatform;
     }
+  });
+
+  test("拆图顶栏左侧统一展示返回库与返回建模，右侧图层栏不再重复放返回建模，且顶栏右侧仅保留极简 2 个按钮", () => {
+    let backCount = 0;
+    const { ctrl } = makeMockController({ stageMode: "composite" });
+    const view = render(
+      <LayerPsWorkspace
+        ctrl={ctrl}
+        topFlush
+        onBackToEditor={() => { backCount += 1; }}
+        onAttach={() => {}}
+      />,
+    );
+
+    const topbar = view.getByTestId("ps-stage-topbar");
+    const navGroup = view.getByTestId("ps-topbar-nav");
+    expect(topbar.contains(navGroup)).toBe(true);
+    expect(navGroup.querySelector('[data-testid="ps-back-to-library"]')?.getAttribute("href")).toBe("/");
+    const backBtn = view.getByTestId("ps-back-to-editor");
+    expect(navGroup.contains(backBtn)).toBe(true);
+    fireEvent.click(backBtn);
+    expect(backCount).toBe(1);
+
+    // 右侧图层面板顶部不再出现「返回建模」按钮
+    const layersPanel = view.getByTestId("ps-layers-panel");
+    expect(layersPanel.textContent).not.toContain("返回建模");
+
+    // 顶栏右侧精简为仅 2 个清晰按钮（切换右侧图层栏 + 快捷键），移除冗余小方块与隐藏顶栏按钮
+    const rightActions = view.getByTestId("ps-topbar-actions");
+    const actionBtns = rightActions.querySelectorAll("button");
+    expect(actionBtns.length).toBe(2);
+    expect(view.queryByLabelText("隐藏顶栏")).toBeNull();
+    expect(view.queryByLabelText("隐藏/恢复全部工具栏 (Tab)")).toBeNull();
+    expect(view.queryByLabelText("隐藏工具栏")).toBeNull();
   });
 });

@@ -950,4 +950,41 @@ describe("Live2D 覆盖层与工作台集成", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  test("AI 助手悬浮抽屉标记 data-no-drag 且点击右上角 × 按钮可真正关闭抽屉", async () => {
+    globalThis.WebSocket = StubWebSocket as unknown as typeof WebSocket;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/open")) return Response.json({ id: "proj-1", name: "测试工程", engine: "live2d-editor" });
+      if (url.endsWith("/health")) return Response.json({ ok: true, model: "gpt-test" });
+      if (url.endsWith("/skills")) return Response.json({ skills: [] });
+      if (url.endsWith("/lease")) return Response.json({ leaseId: "lease-1", holderClientId: "c1", granted: true });
+      if (url.endsWith("/state")) {
+        return Response.json({
+          projectId: "proj-1",
+          psdSyncAvailable: false,
+          checkpoints: [],
+          imagesBaseUrl: "/api/live2d-editor/projects/proj-1/images",
+          snapshot: { format: "live2d-editor", version: 1, runtimeTarget: "Cubism53", project: createEmptyProject(512, 512), assetMap: {}, updatedAt: new Date().toISOString() },
+        });
+      }
+      return Response.json({ ok: true });
+    }) as unknown as typeof fetch;
+
+    const view = render(<Live2dEditorWorkbench id="proj-1" editorSlot={<div data-testid="stub-editor" />} />);
+    const dock = view.container.querySelector('[data-l2d-chat-dock="true"]') as HTMLElement;
+    expect(dock.getAttribute("data-open")).toBe("false");
+    expect(dock.getAttribute("data-no-drag")).toBe("true");
+
+    // 快捷键唤出 AI 助手抽屉后，点击右上角 × 按钮必须立即关闭抽屉
+    fireEvent.keyDown(window, { key: "/", ctrlKey: true });
+    await waitFor(() => expect(dock.getAttribute("data-open")).toBe("true"));
+    const closeBtn = view.getByTestId("l2d-agent-chat-close");
+    expect(closeBtn.getAttribute("data-no-drag")).toBe("true");
+    fireEvent.click(closeBtn);
+    await waitFor(() => {
+      expect(dock.getAttribute("data-open")).toBe("false");
+      expect(dock.getAttribute("aria-hidden")).toBe("true");
+    });
+  });
 });

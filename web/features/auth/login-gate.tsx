@@ -10,7 +10,9 @@ import {
   type HealthInfo,
   type UpdateCheckResponse,
 } from "../settings/api";
+import { QuickSwitcher } from "../library/quick-switcher";
 import { getDesktopBridge, syncDesktopPlatformAttribute, type DesktopMenuCommand } from "../settings/desktop-bridge";
+import { matchesKeybinding } from "../settings/keybindings";
 import { SettingsDialog, type SettingsTabId } from "../settings/settings-dialog";
 
 export interface AuthSettingsContextValue {
@@ -50,6 +52,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [settingsView, setSettingsView] = useState<EffectiveSettingsView | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResponse | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickSwitchOpen, setQuickSwitchOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("providers");
   const [autoCheckUpdate, setAutoCheckUpdate] = useState(false);
   const [autoCheckUpdateSeq, setAutoCheckUpdateSeq] = useState(0);
@@ -137,9 +140,18 @@ export function LoginGate({ children }: { children: ReactNode }) {
   }, [appMode]);
 
   const openSettings = useCallback((tab: SettingsTabId = "providers") => {
+    setQuickSwitchOpen(false);
     setAutoCheckUpdate(false);
     setSettingsTab(tab);
     setSettingsOpen(true);
+  }, []);
+
+  const toggleQuickSwitch = useCallback(() => {
+    setQuickSwitchOpen((prev) => {
+      const next = !prev;
+      if (next) setSettingsOpen(false);
+      return next;
+    });
   }, []);
 
   const subscribeDesktopCommand = useCallback((cb: (cmd: DesktopMenuCommand) => void) => {
@@ -154,13 +166,19 @@ export function LoginGate({ children }: { children: ReactNode }) {
     const bridge = getDesktopBridge();
     if (!bridge?.onCommand) return;
     return bridge.onCommand((cmd) => {
+      if (cmd.type === "quick-switch") {
+        toggleQuickSwitch();
+        return;
+      }
       if (cmd.type === "open-settings") {
+        setQuickSwitchOpen(false);
         setAutoCheckUpdate(false);
         setSettingsTab(cmd.tab ?? "providers");
         setSettingsOpen(true);
         return;
       }
       if (cmd.type === "check-update") {
+        setQuickSwitchOpen(false);
         setSettingsTab("about");
         setAutoCheckUpdate(true);
         setAutoCheckUpdateSeq((seq) => seq + 1);
@@ -168,6 +186,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
         return;
       }
       if (cmd.type === "navigate-home") {
+        setQuickSwitchOpen(false);
         if (window.location.pathname !== "/" || window.location.search !== "") {
           window.location.assign("/");
         }
@@ -177,7 +196,22 @@ export function LoginGate({ children }: { children: ReactNode }) {
         listener(cmd);
       }
     });
-  }, []);
+  }, [toggleQuickSwitch]);
+
+  // 全局监听 Cmd/Ctrl+K（及自定义 general.quickSwitch 绑定），在首页、Live2D、拆图、Spine 任一页面一键呼出/关闭。
+  useEffect(() => {
+    if (checking || (!username && appMode !== "desktop")) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.isComposing) return;
+      if (matchesKeybinding(ev, "general.quickSwitch")) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        toggleQuickSwitch();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [appMode, checking, toggleQuickSwitch, username]);
 
   async function handleLogin(ev: React.FormEvent) {
     ev.preventDefault();
@@ -276,6 +310,13 @@ export function LoginGate({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {quickSwitchOpen && (
+        <QuickSwitcher
+          isDesktop={appMode === "desktop"}
+          onClose={() => setQuickSwitchOpen(false)}
+          onOpenSettings={() => openSettings()}
+        />
+      )}
       {settingsOpen && (
         <SettingsDialog
           initialView={settingsView}

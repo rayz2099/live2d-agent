@@ -3,9 +3,10 @@ import { BrandIcon } from "../../components/BrandIcon";
 import { Button } from "../../shared/ui/button";
 import { useAuthSettings } from "../auth/login-gate";
 import { getDesktopBridge, isMacDesktop, type DesktopMenuCommand } from "../settings/desktop-bridge";
-import { FolderDialog, ProjectDialog, RenameProjectDialog } from "./dialogs";
+import { FolderDialog, ProjectDialog, RenameProjectDialog, TrashProjectDialog } from "./dialogs";
 import { CreateDialog } from "../workbench/create-dialog";
 import { renderLive2dThumbnailBlob } from "../../players/live2d-thumbnail";
+import { ProjectContextMenu } from "./project-context-menu";
 import { AssetActions, SelectionDetails, SelectionPreview } from "./selection";
 import { AssetThumbnail, formatRunElapsed, ProjectThumbnail } from "./thumbnails";
 import {
@@ -43,6 +44,13 @@ export function Dashboard() {
   const [createOpen, setCreateOpen] = useState(false);
   const [project, setProject] = useState<{ action: ProjectAction; name: string } | null>(null);
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
+  const [trashing, setTrashing] = useState<ProjectSummary | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    project: ProjectSummary;
+    trashed: boolean;
+    x: number;
+    y: number;
+  } | null>(null);
   const [showExports, setShowExports] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [importMenuOpen, setImportMenuOpen] = useState(false);
@@ -286,15 +294,16 @@ export function Dashboard() {
         : filterItems(catalog.assets, query, format);
   const selectAsset = (asset: Asset) => select({ type: "asset", value: asset });
 
-  async function handleTrash(sel: Selection & { type: "project" }) {
+  async function handleTrash(target: ProjectSummary) {
     try {
-      await trashProject(sel.value.id);
-      setSelected(null);
+      await trashProject(target.id);
+      setSelected((prev) => (prev?.type === "project" && prev.value.id === target.id ? null : prev));
       setShowExports(false);
       await refresh();
-      setNotice({ text: `已将「${sel.value.name}」移入回收站，可在回收站页签随时恢复。` });
+      setNotice({ text: `已将「${target.name}」移入回收站，可在回收站页签随时恢复。` });
     } catch (err) {
       setNotice({ text: (err as Error).message, error: true });
+      throw err;
     }
   }
 
@@ -625,9 +634,9 @@ export function Dashboard() {
           </div>
           <p className="px-4 text-[11px] text-muted max-[700px]:my-1">
             {tab === "recent"
-              ? "最近打开或保存的项目。点击查看，选择「打开项目」继续制作。"
+              ? "最近打开或保存的项目。点击预览，双击打开，右键管理项目。"
               : tab === "trash"
-                ? "已移入回收站的项目仍保留工程文件，选择项目可随时恢复。"
+                ? "已移入回收站的项目仍保留工程文件，右键或选择后可随时恢复。"
                 : "同一文件夹中的模型分别列出。先预览，再选择制作起点。"}
           </p>
           {tab === "recent" && runningProjects.length > 0 && (
@@ -676,17 +685,24 @@ export function Dashboard() {
                 const p = "thumbnail" in item ? item : null;
                 const isTrashTab = tab === "trash";
                 const isSpineEditorProject = p?.engine === "spine-editor";
-                const assetSrc = asset?.previewUrl;
                 const isSelected = selected?.type === (asset ? "asset" : "project") && selected.value.id === item.id;
-                const showQuickRename = Boolean(p && !isTrashTab);
-                const cardBtn = (
+                return (
                   <button
-                    key={showQuickRename ? undefined : item.id}
-                    className={`grid h-auto min-h-[82px] w-full grid-cols-[52px_minmax(0,1fr)] items-center gap-3 rounded-md border border-transparent bg-transparent px-2 py-3 text-left hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary ${
-                      showQuickRename ? "pr-9" : ""
-                    }`}
+                    key={item.id}
+                    className="grid h-auto min-h-[82px] w-full grid-cols-[52px_minmax(0,1fr)] items-center gap-3 rounded-md border border-transparent bg-transparent px-2 py-3 text-left hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary"
                     aria-pressed={isSelected}
                     onClick={() => (asset ? selectAsset(asset) : p && select({ type: "project", value: p, trashed: isTrashTab }))}
+                    onDoubleClick={() => {
+                      if (p && !isTrashTab) {
+                        window.location.assign(`/projects/${p.id}`);
+                      }
+                    }}
+                    onContextMenu={(ev) => {
+                      if (!p) return;
+                      ev.preventDefault();
+                      select({ type: "project", value: p, trashed: isTrashTab });
+                      setContextMenu({ project: p, trashed: isTrashTab, x: ev.clientX, y: ev.clientY });
+                    }}
                   >
                     {p ? (
                       <ProjectThumbnail project={p} trashed={isTrashTab} />
@@ -705,7 +721,7 @@ export function Dashboard() {
                             className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
                               isSpineEditorProject
                                 ? "bg-amber-500/15 text-amber-600 dark:text-amber-300"
-                                : "bg-sky-500/15 text-sky-700"
+                                : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
                             }`}
                           >
                             {isSpineEditorProject ? "骨骼编辑器" : "Live2D 编辑器"}
@@ -745,27 +761,6 @@ export function Dashboard() {
                       {!!asset?.issues.length && <small className="!text-warning">{asset.issues.length} 项资源提示</small>}
                     </span>
                   </button>
-                );
-                if (!showQuickRename || !p) return cardBtn;
-                return (
-                  <div key={item.id} className="group relative">
-                    {cardBtn}
-                    <button
-                      type="button"
-                      aria-label="快捷重命名"
-                      title="重命名项目"
-                      onClick={() => setRenaming(p)}
-                      className={`absolute top-1/2 right-1.5 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md border bg-background/90 text-muted transition-opacity hover:border-primary hover:bg-background hover:text-primary focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary ${
-                        isSelected
-                          ? "border-primary/40 text-primary opacity-100"
-                          : "border-border/80 opacity-65 group-hover:opacity-100 group-focus-within:opacity-100"
-                      }`}
-                    >
-                      <svg className="size-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                        <path d="M11.5 2.5a1.4 1.4 0 0 1 2 2L5.2 12.8l-2.7.7.7-2.7L11.5 2.5Z" />
-                      </svg>
-                    </button>
-                  </div>
                 );
               })
             )}
@@ -822,7 +817,7 @@ export function Dashboard() {
           )}
           <header
             className={`flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-5 max-[700px]:min-h-16 max-[700px]:p-4 [&_h1]:m-0 [&_h1]:text-[16px] [&_h1]:font-semibold [&_p]:m-0 [&_p]:max-w-[65ch] [&_p]:text-muted ${
-              isDesktop && macDesktop ? "min-h-[60px] pt-0 pb-3.5" : "min-h-[76px] py-3.5"
+              isDesktop && macDesktop ? "min-h-[60px] pt-0 pb-3.5" : isDesktop ? "min-h-[64px] py-3" : "min-h-[76px] py-3.5"
             }`}
           >
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -843,16 +838,6 @@ export function Dashboard() {
               <div className="min-w-0 flex-1">
                 <div className="mb-1 flex flex-wrap items-center gap-2">
                   <h1 className="!mb-0 min-w-0 break-words">{selected?.value.name || "先看看，再开始制作"}</h1>
-                  {selected?.type === "project" && !selected.trashed && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-6 shrink-0 px-2 text-[11px]"
-                      onClick={() => setRenaming(selected.value)}
-                    >
-                      重命名
-                    </Button>
-                  )}
                 </div>
                 <p>
                   {selected?.type === "asset"
@@ -893,14 +878,43 @@ export function Dashboard() {
             selected={selected}
             assets={catalog.assets}
             create={create}
-            exports={() => setShowExports(true)}
-            onRename={(proj) => setRenaming(proj)}
-            onTrash={handleTrash}
             onRestore={handleRestore}
             macDesktop={isDesktop && macDesktop}
           />
         )}
       </main>
+      {contextMenu && (
+        <ProjectContextMenu
+          project={contextMenu.project}
+          trashed={contextMenu.trashed}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          isDesktop={isDesktop}
+          onClose={() => setContextMenu(null)}
+          onOpen={(proj) => {
+            window.location.assign(`/projects/${proj.id}`);
+          }}
+          onOpenNewWindow={(proj) => {
+            window.open(`/projects/${proj.id}`, "_blank", "noopener,noreferrer");
+          }}
+          onViewExports={(proj) => {
+            select({ type: "project", value: proj, trashed: false });
+            setShowExports(true);
+          }}
+          onCopy={(proj) => {
+            create({ type: "copy-project", id: proj.id }, `${proj.name} 副本`);
+          }}
+          onRename={(proj) => {
+            setRenaming(proj);
+          }}
+          onTrash={(proj) => {
+            setTrashing(proj);
+          }}
+          onRestore={(proj) => {
+            void handleRestore({ type: "project", value: proj, trashed: true });
+          }}
+        />
+      )}
       {createOpen && (
         <CreateDialog
           close={() => setCreateOpen(false)}
@@ -925,6 +939,13 @@ export function Dashboard() {
           project={renaming}
           close={() => setRenaming(null)}
           renamed={handleRenamed}
+        />
+      )}
+      {trashing && (
+        <TrashProjectDialog
+          project={trashing}
+          close={() => setTrashing(null)}
+          confirm={handleTrash}
         />
       )}
     </>

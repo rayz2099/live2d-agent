@@ -5,11 +5,7 @@
 import { useEffect, type RefObject } from "react";
 import {
   ChevronDown,
-  ChevronUp,
   Keyboard,
-  Maximize2,
-  PanelBottom,
-  PanelLeft,
   PanelRight,
   X,
 } from "lucide-react";
@@ -54,6 +50,7 @@ export function LayerStageTopBar({
   workspaceMode,
   agentLocked = false,
   macTopFlush = false,
+  showBackToLibrary = false,
   onChangeWorkspaceMode,
   chrome,
   onToggleChrome,
@@ -74,8 +71,10 @@ export function LayerStageTopBar({
   onZoomAct(act: "in" | "out" | "fit" | "100"): void;
   workspaceMode?: LayerWorkspaceMode;
   agentLocked?: boolean;
-  /** macOS hiddenInset 贴顶时统一抬高至 40px 并注入安全左侧留白与窗口拖动，防止交通灯遮挡「只读」按钮。 */
+  /** macOS hiddenInset 贴顶时统一抬高至 40px 并注入安全左侧留白与窗口拖动，防止交通灯遮挡左上导航。 */
   macTopFlush?: boolean;
+  /** 独立贴顶拆图页（无外层编辑器顶栏时）在左上角展示「← 库」，与建模编辑器导航位对齐。 */
+  showBackToLibrary?: boolean;
   onChangeWorkspaceMode?(next: LayerWorkspaceMode): void;
   chrome?: LayerChromeState;
   onToggleChrome?(key: LayerChromeToggleKey): void;
@@ -84,18 +83,49 @@ export function LayerStageTopBar({
 }) {
   const { stageMode, previewCandidate, maskTool, brushRadius, maskStrokes, busy } = ctrl;
   // 左侧工具栏展开时宽 36px，顶栏补 46px 即可使总左侧留白达 82px（超过交通灯 78px 安全区）；工具栏折叠时直接留白 78px。
+  // 非 macOS（含 Windows 125%/150% DPI 窄屏）保留至少 32px 高度，避免横向溢出出现 6px 占位滚动条时裁切内部 24-28px 按钮。
   const macPaddingClass = macTopFlush
     ? chrome?.showTools
       ? "desktop-titlebar-drag h-10 min-h-[40px] pl-[46px] pr-2"
       : "desktop-titlebar-drag h-10 min-h-[40px] pl-[78px] pr-2"
-    : "h-7 px-1.5";
+    : "min-h-8 py-0.5 px-1.5";
 
   return (
     <div
       data-testid="ps-stage-topbar"
       data-mac-titlebar={macTopFlush ? "true" : undefined}
-      className={`z-[5] flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-border bg-background/95 backdrop-blur ${macPaddingClass}`}
+      className={`z-[5] flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto overflow-y-hidden border-b border-border bg-background/95 backdrop-blur ${macPaddingClass}`}
     >
+      {(showBackToLibrary || onBackToEditor) && (
+        <div
+          data-testid="ps-topbar-nav"
+          className="flex shrink-0 flex-nowrap items-center gap-1"
+        >
+          {showBackToLibrary && (
+            <a
+              href="/"
+              data-testid="ps-back-to-library"
+              title="返回项目库"
+              className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-md border border-border-strong bg-surface px-2 text-[11px] font-medium text-foreground no-underline transition-colors hover:bg-secondary"
+            >
+              ← 库
+            </a>
+          )}
+          {onBackToEditor && (
+            <button
+              type="button"
+              data-testid="ps-back-to-editor"
+              title="返回建模编辑器"
+              onClick={onBackToEditor}
+              className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-md border border-border-strong bg-surface px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-secondary"
+            >
+              返回建模
+            </button>
+          )}
+          <div className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />
+        </div>
+      )}
+
       {workspaceMode && onChangeWorkspaceMode && (
         <div
           role="group"
@@ -345,35 +375,15 @@ export function LayerStageTopBar({
       </div>
 
       {chrome && onToggleChrome && (
-        <div className="flex shrink-0 flex-nowrap items-center gap-0.5 border-l border-border pl-1.5">
-          {!chrome.showLayers && onBackToEditor && (
-            <button
-              type="button"
-              onClick={onBackToEditor}
-              className="mr-0.5 h-6 shrink-0 whitespace-nowrap rounded-md border border-border-strong bg-surface px-2 text-[10px] text-slate-700 hover:bg-secondary hover:text-slate-900"
-            >
-              返回建模
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={chrome.showTools ? "隐藏工具栏" : "显示工具栏"}
-            aria-pressed={chrome.showTools}
-            title="显示/隐藏左侧工具栏"
-            onClick={() => onToggleChrome("showTools")}
-            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors ${
-              chrome.showTools
-                ? "border-border bg-primary-soft text-primary-ink"
-                : "border-transparent text-slate-600 hover:bg-secondary hover:text-slate-900"
-            }`}
-          >
-            <PanelLeft size={16} />
-          </button>
+        <div
+          data-testid="ps-topbar-actions"
+          className="flex shrink-0 flex-nowrap items-center gap-1 border-l border-border pl-1.5"
+        >
           <button
             type="button"
             aria-label={chrome.showLayers ? "隐藏图层面板" : "显示图层面板"}
             aria-pressed={chrome.showLayers}
-            title={`图层面板 (${formatPsKey("Shift+Tab")} / F7)`}
+            title={`切换右侧图层栏 (${formatPsKey("Shift+Tab")} / F7)`}
             onClick={() => onToggleChrome("showLayers")}
             className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors ${
               chrome.showLayers
@@ -381,51 +391,19 @@ export function LayerStageTopBar({
                 : "border-transparent text-slate-600 hover:bg-secondary hover:text-slate-900"
             }`}
           >
-            <PanelRight size={16} />
-          </button>
-          <button
-            type="button"
-            aria-label={chrome.showStatusBar ? "隐藏状态栏" : "显示状态栏"}
-            aria-pressed={chrome.showStatusBar}
-            title="显示/隐藏底栏状态条"
-            onClick={() => onToggleChrome("showStatusBar")}
-            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors ${
-              chrome.showStatusBar
-                ? "border-border bg-primary-soft text-primary-ink"
-                : "border-transparent text-slate-600 hover:bg-secondary hover:text-slate-900"
-            }`}
-          >
-            <PanelBottom size={16} />
-          </button>
-          <button
-            type="button"
-            aria-label="隐藏/恢复全部工具栏 (Tab)"
-            title="隐藏/恢复全部工具栏 (Tab)"
-            onClick={() => onToggleChrome("all")}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900"
-          >
-            <Maximize2 size={16} />
+            <PanelRight size={15} />
           </button>
           {onOpenShortcuts && (
             <button
               type="button"
               aria-label="PS 快捷键速查 (?)"
-              title="PS 快捷键速查 (?)"
+              title="快捷键速查 (?)"
               onClick={onOpenShortcuts}
               className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900"
             >
-              <Keyboard size={16} />
+              <Keyboard size={15} />
             </button>
           )}
-          <button
-            type="button"
-            aria-label="隐藏顶栏"
-            title="隐藏顶部视图栏（可从顶部胶囊或 Tab 恢复）"
-            onClick={() => onToggleChrome("showTopBar")}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-slate-600 transition-colors hover:bg-secondary hover:text-slate-900"
-          >
-            <ChevronUp size={16} />
-          </button>
         </div>
       )}
     </div>
@@ -562,9 +540,9 @@ export function LayerPsShortcutsModal({ onClose }: { onClose(): void }) {
         aria-modal="true"
         aria-label="PS 图层快捷键速查"
         data-testid="ps-shortcuts-modal"
-        className="w-full max-w-[620px] overflow-hidden rounded-xl border border-border-strong bg-background shadow-xl"
+        className="flex max-h-[calc(100dvh-32px)] w-full max-w-[620px] flex-col overflow-hidden rounded-xl border border-border-strong bg-background shadow-xl"
       >
-        <div className="flex items-center justify-between border-b border-border bg-surface px-3 py-2">
+        <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-3 py-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
             <Keyboard size={15} className="text-primary" />
             图层工作区 · PS 快捷键速查
@@ -578,7 +556,7 @@ export function LayerPsShortcutsModal({ onClose }: { onClose(): void }) {
             <X size={16} />
           </button>
         </div>
-        <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 sm:grid-cols-2">
           {PS_SHORTCUT_GROUPS.map((group) => (
             <section key={group.title} className="grid gap-1">
               <h3 className="m-0 border-b border-border pb-0.5 text-[10px] font-semibold tracking-wide text-muted">

@@ -30,7 +30,7 @@ for (const [k, v] of Object.entries(globals)) {
 const { render, fireEvent, cleanup, waitFor, act } = await import("@testing-library/react");
 const { LayerPsWorkspace } = await import("./layer-ps-workspace");
 const { DecomposeLayerTree } = await import("./decompose-layer-tree");
-const { shouldAllowNativeContextMenu } = await import("./layer-context-menu");
+const { computeContextMenuPosition, shouldAllowNativeContextMenu } = await import("./layer-context-menu");
 
 const originalClipboard = Object.getOwnPropertyDescriptor(win.navigator, "clipboard");
 
@@ -352,5 +352,40 @@ describe("图层工作区禁用原生右键与右键复制图层名", () => {
       expect(treeView.getByTestId("ps-layer-copy-notice").textContent).toContain("已复制图层名「后发_主体」");
     });
     expect(copied.at(-1)).toBe("后发_主体");
+  });
+
+  test("右键菜单使用无边框现代样式且靠近窗口右边缘/底边缘时自动向左/向上翻折防裁切", () => {
+    // 常规区域保持右下展开
+    expect(computeContextMenuPosition(120, 140, 200, 180, 1280, 720)).toEqual({ left: 120, top: 140 });
+    // 靠近右边缘自动向左翻折，绝不溢出视口
+    const nearRight = computeContextMenuPosition(1250, 140, 200, 180, 1280, 720);
+    expect(nearRight.left).toBe(1050);
+    expect(nearRight.left + 200).toBeLessThanOrEqual(1280 - 8);
+    // 靠近底部自动向上翻折
+    const nearBottom = computeContextMenuPosition(200, 690, 200, 180, 1280, 720);
+    expect(nearBottom.top).toBe(510);
+    expect(nearBottom.top + 180).toBeLessThanOrEqual(720 - 8);
+    // 极小视口钳制到安全边距
+    expect(computeContextMenuPosition(10, 10, 200, 180, 120, 100)).toEqual({ left: 8, top: 8 });
+
+    const { ctrl } = makeMockController();
+    const view = render(
+      <LayerPsWorkspace ctrl={ctrl} onBackToEditor={() => {}} onAttach={() => {}} />,
+    );
+    const row = view.getByText("前发_刘海").closest("li")!;
+    fireEvent.contextMenu(row, { clientX: 1200, clientY: 660 });
+
+    const menu = view.getByTestId("ps-layer-context-menu");
+    expect(menu.className).toContain("rounded-xl");
+    expect(menu.className).toContain("bg-background/95");
+    expect(menu.className).not.toContain("bg-panel");
+    expect(menu.className).toContain("box-border");
+    expect(menu.getAttribute("data-no-drag")).toBe("true");
+
+    const copyBtn = menu.querySelector('[data-menu-item-id="copy-layer-name"]') as HTMLButtonElement;
+    expect(copyBtn.className).toContain("border-0");
+    expect(copyBtn.className).toContain("appearance-none");
+    expect(copyBtn.className).toContain("bg-transparent");
+    expect(copyBtn.className).toContain("hover:bg-slate-100");
   });
 });

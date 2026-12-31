@@ -11,20 +11,23 @@ export function formatRunElapsed(ms?: number): string {
   return `${min}m${String(sec).padStart(2, "0")}s`;
 }
 
-/** 列表缩略图：Spine 工程不写根目录 thumbnail.png，允许按服务端回退接口异步探测加载。 */
+/** 列表缩略图：优先使用服务端解析的有效 PNG 地址，缺失或加载失败时再渲染占位标签。 */
 export function ProjectThumbnail({ project, trashed }: { project: ProjectSummary; trashed: boolean }) {
   const [failed, setFailed] = useState(false);
   const isSpineEditor = project.engine === "spine-editor";
-  const canTryThumb = project.thumbnail || isSpineEditor;
+  const src =
+    project.thumbnailUrl ??
+    (project.thumbnail
+      ? `/api/projects/${project.id}/thumbnail${trashed ? "?trash=1" : ""}`
+      : null);
   useEffect(() => {
     setFailed(false);
-  }, [project.id, project.thumbnail, trashed]);
+  }, [project.id, src, trashed]);
 
-  if (canTryThumb && !failed) {
-    const src = `/api/projects/${project.id}/thumbnail${trashed ? "?trash=1" : ""}`;
+  if (src && !failed) {
     return (
       <img
-        className="h-[62px] w-[52px] rounded bg-secondary object-contain"
+        className="h-[62px] w-[52px] shrink-0 rounded-md bg-secondary object-contain"
         src={src}
         alt=""
         loading="lazy"

@@ -44,6 +44,7 @@ const backendRoot = app.isPackaged
   : path.resolve(__dirname, "..");
 
 let mainWindow = null;
+const projectWindows = new Set();
 let appTray = null;
 let backendManager = null;
 let isQuitting = false;
@@ -118,7 +119,62 @@ function createMainWindow() {
     win.show();
   });
 
+  /** 判断目标 URL 是否指向本机后端的工作台项目页，允许桌面端多窗口并行打开。 */
+  const isLocalProjectUrl = (rawUrl) => {
+    const base = backendManager ? backendManager.getBaseUrl() : null;
+    if (!base || typeof rawUrl !== "string") return false;
+    try {
+      const target = new URL(rawUrl);
+      const origin = new URL(base);
+      return target.origin === origin.origin && /^\/(?:projects|s)\/[\w-]+\/?$/.test(target.pathname);
+    } catch {
+      return false;
+    }
+  };
+
+  /** 为桌面端打开独立项目子窗口，共享 session 令牌注入以支持多项目并行编辑与 AI 运行。 */
+  const openProjectWindow = (targetUrl) => {
+    const child = new BrowserWindow({
+      width: 1440,
+      height: 920,
+      minWidth: 1024,
+      minHeight: 680,
+      show: false,
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#151b25" : "#f6f7f9",
+      title: `SekiLive v${app.getVersion()}`,
+      ...(fs.existsSync(winIconPath) ? { icon: winIconPath } : {}),
+      ...platformOpts,
+      webPreferences: {
+        preload: path.join(__dirname, "preload.cjs"),
+        additionalArguments: [`--l2d-app-version=${app.getVersion()}`],
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    });
+    projectWindows.add(child);
+    child.once("ready-to-show", () => child.show());
+    child.webContents.setWindowOpenHandler(({ url }) => {
+      if (isLocalProjectUrl(url)) {
+        openProjectWindow(url);
+        return { action: "deny" };
+      }
+      if (/^https?:\/\//i.test(url)) {
+        shell.openExternal(url).catch(() => {});
+      }
+      return { action: "deny" };
+    });
+    child.on("closed", () => {
+      projectWindows.delete(child);
+    });
+    child.loadURL(targetUrl).catch(() => {});
+  };
+
   win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isLocalProjectUrl(url)) {
+      openProjectWindow(url);
+      return { action: "deny" };
+    }
     if (/^https?:\/\//i.test(url)) {
       shell.openExternal(url).catch(() => {});
     }
@@ -166,20 +222,26 @@ function showWorkbenchWindow() {
   mainWindow.focus();
 }
 
-/** 隐藏主窗口到系统托盘，保持本地后端与 /mcp 服务常驻。 */
-function hideWorkbenchWindow() {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.hide();
-  }
-}
-
 /**
- * 向渲染层派发桌面菜单命令；先唤醒主窗口并在页面尚未就绪时延后到加载完成再发送，
- * 避免窗口从销毁态重建时丢失命令。
+ * 向渲染层派发桌面菜单命令；全局壳层命令优先发送到当前聚焦窗口（兼容多项目子窗口），
+ * 其余命令唤醒主窗口并在页面尚未就绪时延后到加载完成再发送，避免窗口重建时丢失命令。
  */
 function dispatchDesktopCommand(cmd) {
-  showWorkbenchWindow();
-  const win = mainWindow;
+  const focused = BrowserWindow.getFocusedWindow();
+  const isAppWin =
+    focused && !focused.isDestroyed() && (focused === mainWindow || projectWindows.has(focused));
+  const preferFocused =
+    isAppWin &&
+    cmd &&
+    (cmd.type === "quick-switch" ||
+      cmd.type === "open-settings" ||
+      cmd.type === "check-update" ||
+      cmd.type === "navigate-home");
+  let win = preferFocused ? focused : mainWindow;
+  if (!preferFocused) {
+    showWorkbenchWindow();
+    win = mainWindow;
+  }
   if (!win || win.isDestroyed()) return;
   const sendCmd = () => {
     if (!win.isDestroyed()) {
@@ -419,6 +481,10 @@ async function gracefulQuit() {
   if (isQuitting) return;
   isQuitting = true;
   cleanupDevReloadListener();
+  for (const child of projectWindows) {
+    if (!child.isDestroyed()) child.destroy();
+  }
+  projectWindows.clear();
   if (mainWindow && !mainWindow.isDestroyed()) {
     // 先释放渲染层 keep-alive / WS 长连接，避免拖慢后端 /internal/shutdown 停机
     mainWindow.destroy();
@@ -556,7 +622,6 @@ app.whenReady().then(async () => {
     openLogDir: () => openDirectoryTarget("logs"),
     openRuntimeDir: () => openDirectoryTarget("runtime"),
     restartBackend: () => void restartBackendAndReload(),
-    hideToTray: hideWorkbenchWindow,
     quitApp: () => void gracefulQuit(),
   });
 

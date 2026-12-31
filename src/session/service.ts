@@ -4,9 +4,12 @@ import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { createDecomposeExtension } from "../agent/decompose-extension";
 import type { ClientEvent } from "../agent/events";
 import { AgentHost, type AgentDeps, type AgentRunState } from "../agent/host";
+import type { RewindResult } from "../agent/rewind";
 import { createSpineEditorExtension, renderSpineEditorSystemPrompt } from "../agent/spine-editor-extension";
 import { DEFAULT_USER_NAME } from "../config";
 import { DecomposeInpaintAdapter, DecomposeService } from "../decompose";
+import { globalDecomposeAccelJobs } from "../decompose/accel-jobs";
+import { globalDecomposePipelineJobs } from "../decompose/dag-pipeline";
 import type { ExpandedMeshSyncNotice } from "../decompose/types";
 import { createImageProvider } from "../inpaint/provider";
 import { LibraryError } from "../library/inspect";
@@ -135,7 +138,7 @@ export class SessionService {
       if (rt) {
         rt.meta = await this.store.get(id);
       }
-      if (!this.isBusy(id)) {
+      if (!this.isBusy(id) && !this.hasActiveDecomposeJob(id)) {
         this.decomposeServices.delete(id);
         const l2dHost = this.live2dEditorHosts.get(id);
         if (l2dHost) {
@@ -442,7 +445,7 @@ export class SessionService {
       ...this.decomposeServices.keys(),
     ]);
     for (const id of ids) {
-      if (this.isBusy(id)) continue;
+      if (this.isBusy(id) || this.hasActiveDecomposeJob(id)) continue;
       let owner: string | undefined;
       try {
         owner = (await this.store.get(id)).owner ?? DEFAULT_USER_NAME;
@@ -475,20 +478,77 @@ export class SessionService {
     return this.store.setRigStrategy(id, strategy);
   }
 
-  isActive(id: string): boolean {
-    return this.runtimes.has(id) || this.live2dEditorHosts.has(id) || this.spineEditorHosts.has(id);
+  /** 判断项目是否存在正在运行的异步拆图流水线或加速器后台任务。 */
+  hasActiveDecomposeJob(id: string): boolean {
+    return Boolean(
+      globalDecomposePipelineJobs.getActiveForSession(id) ||
+      globalDecomposeAccelJobs.getActiveForSession(id),
+    );
   }
 
-  /** 返回单个项目当前的实时运行态，覆盖内置 Agent 与外部 MCP Agent 执行状态。 */
+  /** 将项目活跃的异步拆图后台任务汇总为统一运行态，供项目列表并发监控展示。 */
+  private getActiveDecomposeRunState(id: string): AgentRunState | null {
+    const pipeline = globalDecomposePipelineJobs.getActiveForSession(id);
+    if (pipeline) {
+      const parsed = Date.parse(pipeline.createdAt);
+      const startedAt = Number.isFinite(parsed) ? parsed : null;
+      const phaseLabels: Record<string, string> = {
+        queued: "拆图流水线排队中",
+        p1_body: "拆图 · P1 全身宏观拆层",
+        p2_p3_head: "拆图 · P2 脸部 ∥ P3 头发",
+        rear_hair_check: "拆图 · 后发覆盖专检",
+        p4_eyes: "拆图 · P4 眼部精拆",
+        commercial_parts: "拆图 · 商业变体拆层",
+        postprocess_audit: "拆图 · 回填与质检",
+        committing: "拆图 · 写入 PSD 修订",
+      };
+      return {
+        busy: true,
+        phase: phaseLabels[pipeline.phase] ?? `拆图 · ${pipeline.phase}`,
+        startedAt,
+      };
+    }
+    const accel = globalDecomposeAccelJobs.getActiveForSession(id);
+    if (accel) {
+      const parsed = Date.parse(accel.createdAt);
+      const startedAt = Number.isFinite(parsed) ? parsed : null;
+      const phaseLabels: Record<string, string> = {
+        queued: "排队中",
+        running: "推理中",
+        importing: "导入图层",
+      };
+      const stage = phaseLabels[accel.phase] ?? accel.phase;
+      const tag = accel.engine ?? accel.acceleratorName;
+      return {
+        busy: true,
+        phase: tag ? `拆图加速 (${tag}) · ${stage}` : `拆图加速 · ${stage}`,
+        startedAt,
+      };
+    }
+    return null;
+  }
+
+  isActive(id: string): boolean {
+    return (
+      this.runtimes.has(id) ||
+      this.live2dEditorHosts.has(id) ||
+      this.spineEditorHosts.has(id) ||
+      this.hasActiveDecomposeJob(id)
+    );
+  }
+
+  /** 返回单个项目当前的实时运行态，覆盖内置 Agent、外部 MCP 与后台拆图任务。 */
   getRunState(id: string): AgentRunState {
     const ext = this.externalBusy.get(id);
     if (ext) {
       return { busy: true, phase: ext.phase, startedAt: ext.startedAt };
     }
-    const l2dHost = this.live2dEditorHosts.get(id);
-    if (l2dHost) return l2dHost.getRunState();
-    const spineEditorHost = this.spineEditorHosts.get(id);
-    if (spineEditorHost) return spineEditorHost.getRunState();
+    const l2dRun = this.live2dEditorHosts.get(id)?.getRunState();
+    if (l2dRun?.busy) return l2dRun;
+    const spineRun = this.spineEditorHosts.get(id)?.getRunState();
+    if (spineRun?.busy) return spineRun;
+    const decomposeRun = this.getActiveDecomposeRunState(id);
+    if (decomposeRun) return decomposeRun;
     if (
       this.runtimeOpening.has(id) ||
       this.live2dEditorOpening.has(id) ||
@@ -497,6 +557,15 @@ export class SessionService {
       return { busy: true, phase: "正在激活工程…", startedAt: null };
     }
     return { busy: false, phase: "空闲", startedAt: null };
+  }
+
+  /** 撤销指定项目第 userMessageIndex 条（0-based）用户消息及其之后全部上下文；运行态直接拒绝。 */
+  async rewindToUserMessage(id: string, userMessageIndex: number): Promise<RewindResult> {
+    if (this.isBusy(id)) {
+      throw new ProjectBusyError("请先停止当前生成后再回退");
+    }
+    const host = await this.activateHost(id);
+    return host.rewindToUserMessage(userMessageIndex);
   }
 
   /** 激活编辑器运行时（零 JVM / pi 依赖），幂等且并发去重。 */
@@ -663,7 +732,7 @@ export class SessionService {
   /** 完整复制编辑器工程目录及附属状态。 */
   async copy(id: string, name: string): Promise<SessionMeta> {
     const src = await this.store.get(id);
-    if (this.isBusy(id)) {
+    if (this.isBusy(id) || this.hasActiveDecomposeJob(id)) {
       throw new ProjectBusyError("项目正在制作，请停止当前执行后再保存或复制");
     }
     if (src.engine === "spine-editor") {
@@ -703,7 +772,7 @@ export class SessionService {
 
   /** 先停用活跃引擎与 AI 会话，再将项目目录移入回收站。 */
   async trashProject(id: string): Promise<ProjectSummary> {
-    if (this.isBusy(id)) {
+    if (this.isBusy(id) || this.hasActiveDecomposeJob(id)) {
       throw new ProjectBusyError("项目正在执行 AI 或外部 Agent 任务，请停止后再移入回收站");
     }
     if (this.isActive(id)) {

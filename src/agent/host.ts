@@ -28,6 +28,7 @@ import {
   ProjectMemoryStore,
   type MemoryExtractionDeps,
 } from "./memory";
+import { RewindError, rewindSessionToUserMessage, type RewindResult } from "./rewind";
 import type { ModelHandle } from "./model";
 import {
   createSkillsExtension,
@@ -533,6 +534,32 @@ export class AgentHost {
       this.runPhase = "思考中";
       this.emit({ type: "status", busy: false, phase: "空闲", startedAt: null });
     }
+  }
+
+  /**
+   * 撤销第 userMessageIndex 条（0-based）用户消息及其之后全部上下文，
+   * 同步截断内存状态与磁盘 jsonl 并向所有已连接客户端广播最新历史。
+   */
+  async rewindToUserMessage(userMessageIndex: number): Promise<RewindResult> {
+    if (this.busy) {
+      throw new RewindError("请先停止当前生成后再回退", 409);
+    }
+    const res = await rewindSessionToUserMessage(this.session, userMessageIndex);
+    this.grillMeGuard.exit();
+    this.lastMemorySavedMsgCount = Math.min(this.lastMemorySavedMsgCount, this.session.messages.length);
+    this.log.info("已回退对话上下文", {
+      sessionId: this.sessionId,
+      userIndex: res.userIndex,
+      removedCount: res.removedCount,
+      file: this.session.sessionFile,
+    });
+    this.emit({
+      type: "history_rewound",
+      history: res.history,
+      rewoundText: res.rewoundText,
+      userIndex: res.userIndex,
+    });
+    return res;
   }
 
   async compact(customInstructions?: string): Promise<void> {

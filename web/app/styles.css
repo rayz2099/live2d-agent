@@ -37,6 +37,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --bg:#f8fafc; --panel:#fff; --sidebar-bg:#f6f7f9; --panel-2:#f1f5f9; --hover:#f1f5f9;
     --border:#e2e8f0; --border-strong:#cbd5e1;
     --text:#0f172a; --text-2:#475569; --text-3:#94a3b8;
@@ -79,16 +80,23 @@
   #root :where(*):not(:where(.asset-player, .asset-player *))::-webkit-scrollbar-corner {
     background: transparent;
   }
-  /* reset 限于 React 管理区，不改变第三方播放器内建按钮或官方样式。 */
+  /* reset 限于 React 管理区与 body 直挂 Portal 菜单，不改变第三方播放器内建按钮或官方样式。 */
   #root :where(*):not(:where(.asset-player, .asset-player *)) { box-sizing:border-box; border-style:solid; border-width:0; }
   #root :where(button,input,textarea,select):not(:where(.asset-player *)) { font:inherit; color:inherit; }
   #root :where(button):not(:where(.asset-player *)) { cursor:pointer; }
+  /* Windows Chromium 原生 <select> 弹出菜单容易在深色/高对比度下丢失背景与文字对比，显式绑定当前作用域主题令牌。 */
+  #root :where(select):not(:where(.asset-player *)) { background-color:var(--panel); color:var(--text); }
+  #root :where(select option, select optgroup):not(:where(.asset-player *)) { background-color:var(--panel); color:var(--text); }
+  /* Portal 挂载在 document.body（#root 外）的菜单/弹窗补齐基础按钮与字体重置，防止 Windows Chromium 回退 UA 默认粗边框样式。 */
+  body > :where([role="menu"], [data-portal-ui]) { box-sizing:border-box; font-family:var(--font); color:var(--text); }
+  body > :where([role="menu"], [data-portal-ui]) :where(button) { box-sizing:border-box; border-style:solid; border-width:0; font:inherit; cursor:pointer; }
   #root :where(input,textarea,select,[tabindex]):not(:where(.asset-player *, .bone2d-root)):focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
   .bone2d-root:focus, .bone2d-root:focus-visible { outline:none; }
   [hidden] { display:none !important; }
   .dashboard { color-scheme:light dark; }
   @media (prefers-color-scheme:dark) {
-    .dashboard { --bg:#171b23; --panel:#202630; --sidebar-bg:#1a1f28; --panel-2:#2b3340; --hover:#2b3442; --border:#343e4d; --border-strong:#526075; --text:#eef2f7; --text-2:#b6c1d0; --text-3:#9cabbf; --primary:#377ce5; --primary-ink:#cfdefb; --primary-soft:#243859; --canvas:#151b25; --danger:#ffb2ab; --danger-soft:#4a292b; --warn:#f0bb69; --warn-soft:#42351f; --accent:#65d5ad; --accent-soft:#173c32; }
+    .dashboard,
+    body > [data-theme-scope="dashboard"] { --bg:#171b23; --panel:#202630; --sidebar-bg:#1a1f28; --panel-2:#2b3340; --hover:#2b3442; --border:#343e4d; --border-strong:#526075; --text:#eef2f7; --text-2:#b6c1d0; --text-3:#9cabbf; --primary:#377ce5; --primary-ink:#cfdefb; --primary-soft:#243859; --canvas:#151b25; --danger:#ffb2ab; --danger-soft:#4a292b; --warn:#f0bb69; --warn-soft:#42351f; --accent:#65d5ad; --accent-soft:#173c32; color-scheme:dark; }
   }
   @media (prefers-reduced-motion:reduce) {
     #root *, #root *::before, #root *::after { animation:none !important; transition:none !important; }
