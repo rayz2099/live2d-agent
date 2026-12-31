@@ -7,16 +7,24 @@ const { Menu, Tray, nativeImage } = require("electron");
 /** 加载托盘图标，macOS 自动设置 template image 适配深浅状态栏。 */
 function loadTrayIcon() {
   const iconPath = path.join(__dirname, "assets", "tray-icon.png");
-  let img = fs.existsSync(iconPath)
-    ? nativeImage.createFromPath(iconPath)
-    : nativeImage.createEmpty();
-  if (!img.isEmpty()) {
-    img = img.resize({ width: 18, height: 18 });
-    if (process.platform === "darwin") {
-      img.setTemplateImage(true);
+  try {
+    let img = fs.existsSync(iconPath)
+      ? nativeImage.createFromPath(iconPath)
+      : nativeImage.createEmpty();
+    if (!img.isEmpty()) {
+      img = img.resize({ width: 18, height: 18 });
+      if (process.platform === "darwin") {
+        img.setTemplateImage(true);
+      }
     }
+    return img;
+  } catch (err) {
+    console.error(
+      `[desktop] 加载托盘图标失败 (${iconPath}):`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return nativeImage.createEmpty();
   }
-  return img;
 }
 
 /**

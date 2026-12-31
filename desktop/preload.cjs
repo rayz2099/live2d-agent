@@ -48,5 +48,17 @@ contextBridge.exposeInMainWorld("live2dDesktop", {
 
   checkUpdate: () => ipcRenderer.invoke("desktop:check-update"),
 
+  installUpdate: (opts) => ipcRenderer.invoke("desktop:install-update", opts || {}),
+
+  /** 订阅应用内覆盖更新进度事件，返回取消订阅函数防止组件卸载后泄漏监听。 */
+  onUpdateProgress: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    const listener = (_event, payload) => cb(payload);
+    ipcRenderer.on("desktop:update-progress", listener);
+    return () => {
+      ipcRenderer.removeListener("desktop:update-progress", listener);
+    };
+  },
+
   copyText: (text) => ipcRenderer.invoke("desktop:copy-text", String(text ?? "")),
 });

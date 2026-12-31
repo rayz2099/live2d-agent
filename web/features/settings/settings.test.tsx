@@ -5,6 +5,7 @@ import { Chat } from "../workbench/chat";
 import {
   isMacDesktop,
   type DesktopMenuCommand,
+  type DesktopUpdateProgress,
   type EnvInstallProgress,
   type Live2dDesktopBridge,
 } from "./desktop-bridge";
@@ -979,5 +980,130 @@ describe("LoginGate、5 分区桌面级 SettingsDialog 与工作台模型切换 
     expect(pill.textContent).toBe("K");
     fireEvent.click(view.getByRole("button", { name: "恢复默认" }));
     expect(pill.textContent).toBe("A");
+  });
+
+  test("桌面端「关于与更新」一键更新并重启：展示实时进度条、阶段文案、辅助外链及开发模式错误提示", async () => {
+    const openedUrls: string[] = [];
+    const installCalls: Array<{ downloadUrl: string; version?: string }> = [];
+    let updateProgressCb: ((p: DesktopUpdateProgress) => void) | null = null;
+    let nextInstallResult: { ok: boolean; error?: string } = { ok: true };
+
+    const fakeBridge: Live2dDesktopBridge = {
+      isDesktop: true,
+      platform: "darwin",
+      arch: "arm64",
+      appVersion: "0.0.9",
+      runtimeEnvRef: "env-v1",
+      async getEnvState() {
+        return { ready: true, runtimeEnvRef: "env-v1" };
+      },
+      async installEnvPack() {
+        return { ok: true };
+      },
+      onEnvInstallProgress() {
+        return () => undefined;
+      },
+      async openPath() {
+        return { ok: true };
+      },
+      async openExternal(url) {
+        openedUrls.push(url);
+        return { ok: true };
+      },
+      async restartBackend() {
+        return { ok: true };
+      },
+      async checkUpdate() {
+        return {
+          currentVersion: "0.0.9",
+          latestVersion: "0.0.10",
+          hasUpdate: true,
+          releaseUrl: "https://github.com/rayz2099/sekilive/releases/tag/v0.0.10",
+          downloadUrl: "https://github.com/rayz2099/sekilive/releases/download/v0.0.10/SekiLive-0.0.10-mac-arm64.zip",
+          assetName: "SekiLive-0.0.10-mac-arm64.zip",
+          notes: "支持应用内免信任一键覆盖更新",
+          checkedAt: "2026-12-31T04:12:00Z",
+        };
+      },
+      async installUpdate(opts) {
+        installCalls.push(opts);
+        if (nextInstallResult.ok) {
+          updateProgressCb?.({ stage: "downloading", percent: 45, message: "正在下载安装包… 45%" });
+        }
+        return nextInstallResult;
+      },
+      onUpdateProgress(cb) {
+        updateProgressCb = cb;
+        return () => {
+          updateProgressCb = null;
+        };
+      },
+      async copyText() {
+        return true;
+      },
+    };
+    window.live2dDesktop = fakeBridge;
+
+    globalThis.fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        const path = String(input);
+        if (path === "/api/health") {
+          return Response.json({ mode: "desktop", version: "0.0.9", runtimeEnvRef: "env-v1" });
+        }
+        if (path === "/api/settings") return Response.json(baseSettings);
+        if (path === "/api/desktop/status") return Response.json(sampleDesktopStatus);
+        if (path === "/api/skills") return Response.json({ skills: [] });
+        return Response.json({});
+      },
+      { preconnect: originalFetch.preconnect },
+    ) as typeof fetch;
+
+    const view = render(
+      <LoginGate>
+        <DummyApp />
+      </LoginGate>,
+    );
+
+    await view.findByTestId("app-mode");
+    fireEvent.click(view.getByRole("button", { name: "打开设置" }));
+    await view.findByRole("heading", { name: "设置" });
+    fireEvent.click(view.getByRole("button", { name: /关于与更新/ }));
+
+    // 1) 主按钮为「一键更新并重启」，同时保留「手动下载」与「Release 说明」辅助链接
+    const updateBtn = (await view.findByRole("button", { name: /一键更新并重启/ })) as HTMLButtonElement;
+    fireEvent.click(view.getByRole("button", { name: /手动下载/ }));
+    fireEvent.click(view.getByRole("button", { name: /Release 说明/ }));
+    expect(openedUrls).toEqual([
+      "https://github.com/rayz2099/sekilive/releases/download/v0.0.10/SekiLive-0.0.10-mac-arm64.zip",
+      "https://github.com/rayz2099/sekilive/releases/tag/v0.0.10",
+    ]);
+
+    // 2) 开发模式点击失败：展示清晰提示并恢复按钮可点击
+    nextInstallResult = { ok: false, error: "开发模式不支持原地覆盖，请前往 Release 下载" };
+    await act(async () => {
+      fireEvent.click(updateBtn);
+    });
+    const alert = await view.findByRole("alert");
+    expect(alert.textContent).toContain("开发模式不支持原地覆盖，请前往 Release 下载");
+    expect(updateBtn.disabled).toBe(false);
+
+    // 3) 正式打包态点击成功：展示实时进度条并推进至 restarting
+    nextInstallResult = { ok: true };
+    await act(async () => {
+      fireEvent.click(updateBtn);
+    });
+    expect(installCalls.at(-1)).toEqual({
+      downloadUrl: "https://github.com/rayz2099/sekilive/releases/download/v0.0.10/SekiLive-0.0.10-mac-arm64.zip",
+      version: "0.0.10",
+    });
+    const bar = await view.findByRole("progressbar", { name: "应用更新进度" });
+    expect(bar.getAttribute("aria-valuenow")).toBe("45");
+    await view.findByText(/下载安装包 · 正在下载安装包… 45%/);
+
+    act(() => {
+      updateProgressCb?.({ stage: "restarting", percent: 100, message: "即将重启并应用新版本…" });
+    });
+    expect(bar.getAttribute("aria-valuenow")).toBe("100");
+    await view.findByText(/即将重启 · 即将重启并应用新版本…/);
   });
 });

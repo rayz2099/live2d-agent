@@ -40,9 +40,15 @@
 
 Prebuilt lightweight installers for **macOS (Apple Silicon / arm64)** and **Windows (x64)** are published on [GitHub Releases](https://github.com/rayz2099/sekilive/releases).
 
+**macOS one-line trust-free install** (downloads the latest release, strips quarantine, and ad-hoc signs locally so Gatekeeper never prompts):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rayz2099/sekilive/master/scripts/install-mac.sh | bash
+```
+
 - **Split App & `env-v1` Runtime Architecture**: The lightweight desktop app is decoupled from the standalone `env-v1` runtime pack (portable `bun` + static `ffmpeg` / `ffprobe`). On first launch, SekiLive downloads and installs the runtime pack in one click; subsequent app upgrades only update the app layer without re-downloading the runtime.
 - **Zero-Login & Hardware Acceleration**: Runs login-free by default for local single-user workflows, with high-performance mode, discrete GPU preference, and automatic hardware video encoder probing.
-- **6-Section Settings Panel**: Unified desktop settings covering quick model templates, customizable **Keymapping** shortcuts, and built-in **in-app update checks**.
+- **6-Section Settings Panel**: Unified desktop settings covering quick model templates, customizable **Keymapping** shortcuts, and **one-click in-app trust-free updates**.
 - **Single-Instance Process Lock**: Enforces one active desktop instance to prevent duplicate windows and local port collisions.
 - **Always-On Local `/mcp` Endpoint**: Keeps `http://127.0.0.1:10800/mcp` available while the app is running so **Codex**, **Claude Code**, and other MCP clients can connect directly.
 

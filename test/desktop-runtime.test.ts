@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -236,6 +236,145 @@ describe("GitHub Releases 更新检查与版本对比", () => {
     const winCjs = desktopUpdater.pickReleaseAsset(sampleV009Assets, "win32", "x64");
     expect(winTs?.name).toBe("SekiLive-Setup-0.0.9-win-x64.exe");
     expect(winCjs?.name).toBe("SekiLive-Setup-0.0.9-win-x64.exe");
+
+    // macOS 同时存在 .dmg 与 .zip 时，desktop updater 优先选 .zip 支撑 ditto -xk 原地免信任更新
+    const bothMacAssets = [
+      { name: "SekiLive-0.0.10-mac-arm64.dmg", browser_download_url: "https://example.com/SekiLive-0.0.10-mac-arm64.dmg" },
+      { name: "SekiLive-0.0.10-mac-arm64.zip", browser_download_url: "https://example.com/SekiLive-0.0.10-mac-arm64.zip" },
+    ];
+    expect(desktopUpdater.pickReleaseAsset(bothMacAssets, "darwin", "arm64")?.name).toBe("SekiLive-0.0.10-mac-arm64.zip");
+  });
+
+  test("updater 原地覆盖更新：macOS 替换脚本生成、路径解析与 macOS/Windows 流式下载应用流程", async () => {
+    const updater = req("../desktop/updater.cjs") as {
+      resolveMacAppBundlePath: (execPath: string) => string | null;
+      buildMacReplaceScript: (opts: {
+        pid: number;
+        stagedAppPath: string;
+        targetAppPath: string;
+        workDir: string;
+      }) => string;
+      downloadAndApplyUpdate: (opts: {
+        downloadUrl: string;
+        version?: string;
+        currentAppPath?: string;
+        pid?: number;
+        platform?: string;
+        onProgress?: (p: { stage: string; percent?: number; message?: string }) => void;
+        fetchImpl?: typeof fetch;
+        execFileImpl?: (
+          cmd: string,
+          args: string[],
+          opts: unknown,
+          cb: (err: Error | null, stdout?: string, stderr?: string) => void,
+        ) => void;
+        spawnImpl?: (cmd: string, args: string[], opts: unknown) => { unref: () => void };
+      }) => Promise<{ ok: boolean; shouldQuit?: boolean; scriptPath?: string; workDir?: string; error?: string }>;
+    };
+
+    expect(updater.resolveMacAppBundlePath("/Applications/SekiLive.app/Contents/MacOS/SekiLive")).toBe(
+      "/Applications/SekiLive.app",
+    );
+    expect(updater.resolveMacAppBundlePath("/usr/local/bin/electron")).toBeNull();
+
+    const script = updater.buildMacReplaceScript({
+      pid: 4242,
+      stagedAppPath: "/tmp/upd/SekiLive.app",
+      targetAppPath: "/Applications/My Seki's/SekiLive.app",
+      workDir: "/tmp/upd",
+    });
+    expect(script).toContain("PID=4242");
+    expect(script).toContain('while kill -0 "$PID" 2>/dev/null; do');
+    expect(script).toContain("TARGET_APP='/Applications/My Seki'\\''s/SekiLive.app'");
+    expect(script).toContain('mv "$TARGET_APP" "$BACKUP"');
+    expect(script).toContain('open -n "$TARGET_APP"');
+    expect(script).toContain('rm -rf "$WORK_DIR"');
+
+    // 1) macOS 端到端模拟：fetch -> ditto -> xattr -> codesign -> detached sh
+    const macStages: string[] = [];
+    const execCalls: Array<{ cmd: string; args: string[] }> = [];
+    const spawnCalls: Array<{ cmd: string; args: string[]; opts: Record<string, unknown> }> = [];
+    const fakeZipBytes = new TextEncoder().encode("PK-fake-zip-payload");
+    const fakeFetch = (async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(fakeZipBytes);
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "content-length": String(fakeZipBytes.byteLength) } },
+      )) as unknown as typeof fetch;
+
+    const macRes = await updater.downloadAndApplyUpdate({
+      downloadUrl: "https://github.com/rayz2099/sekilive/releases/download/v0.0.10/SekiLive-0.0.10-mac-arm64.zip",
+      version: "0.0.10",
+      currentAppPath: "/Applications/SekiLive.app",
+      pid: 9876,
+      platform: "darwin",
+      onProgress: (p) => macStages.push(p.stage),
+      fetchImpl: fakeFetch,
+      execFileImpl: (cmd, args, _opts, cb) => {
+        execCalls.push({ cmd, args });
+        if (cmd === "ditto") {
+          const extractDir = args[2]!;
+          mkdir(join(extractDir, "SekiLive.app"), { recursive: true })
+            .then(() => cb(null, "", ""))
+            .catch((e) => cb(e as Error));
+          return;
+        }
+        cb(null, "", "");
+      },
+      spawnImpl: (cmd, args, opts) => {
+        spawnCalls.push({ cmd, args, opts: opts as Record<string, unknown> });
+        return { unref() {} };
+      },
+    });
+
+    try {
+      expect(macRes.ok).toBe(true);
+      expect(macRes.shouldQuit).toBe(true);
+      expect(macStages).toContain("downloading");
+      expect(macStages).toContain("extracting");
+      expect(macStages).toContain("installing");
+      expect(macStages).toContain("restarting");
+      expect(execCalls.map((c) => c.cmd)).toEqual(["ditto", "xattr", "codesign"]);
+      expect(execCalls[1]?.args[0]).toBe("-cr");
+      expect(execCalls[2]?.args.slice(0, 4)).toEqual(["--force", "--deep", "--sign", "-"]);
+      expect(spawnCalls[0]?.cmd).toBe("/bin/sh");
+      expect(spawnCalls[0]?.opts.detached).toBe(true);
+      const writtenScript = await readFile(macRes.scriptPath!, "utf8");
+      expect(writtenScript).toContain("PID=9876");
+    } finally {
+      if (macRes.workDir) await rm(macRes.workDir, { recursive: true, force: true });
+    }
+
+    // 2) Windows 端到端模拟：fetch .exe -> detached spawn
+    const winStages: string[] = [];
+    const winSpawns: Array<{ cmd: string; args: string[]; opts: Record<string, unknown> }> = [];
+    const winRes = await updater.downloadAndApplyUpdate({
+      downloadUrl: "https://github.com/rayz2099/sekilive/releases/download/v0.0.10/SekiLive-Setup-0.0.10-win-x64.exe",
+      version: "0.0.10",
+      currentAppPath: "C:\\Program Files\\SekiLive\\SekiLive.exe",
+      platform: "win32",
+      onProgress: (p) => winStages.push(p.stage),
+      fetchImpl: fakeFetch,
+      spawnImpl: (cmd, args, opts) => {
+        winSpawns.push({ cmd, args, opts: opts as Record<string, unknown> });
+        return { unref() {} };
+      },
+    });
+    try {
+      expect(winRes.ok).toBe(true);
+      expect(winRes.shouldQuit).toBe(true);
+      expect(winStages).toContain("downloading");
+      expect(winStages).toContain("installing");
+      expect(winStages).toContain("restarting");
+      expect(winSpawns[0]?.cmd.endsWith("SekiLive-Setup-0.0.10-win-x64.exe")).toBe(true);
+      expect(winSpawns[0]?.opts.detached).toBe(true);
+    } finally {
+      if (winRes.workDir) await rm(winRes.workDir, { recursive: true, force: true });
+    }
   });
 
   test("checkDesktopUpdate 解析 /releases 列表并区分有更新/已是最新", async () => {

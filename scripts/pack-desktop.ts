@@ -65,6 +65,32 @@ async function runCmd(cmd: string[], cwd = ROOT, extraEnv?: Record<string, strin
   }
 }
 
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const REQUIRED_PNG_ASSETS = ["icon.png", "tray-icon.png"] as const;
+
+/**
+ * 打包前校验桌面端关键 PNG 图标的魔数，防止 CI 未开启 Git LFS 拉取时把 130 字节指针文本打进安装包，
+ * 导致打包后引导页 Logo 裂图及托盘/图标加载异常。
+ */
+async function assertValidPngAssets(): Promise<void> {
+  for (const name of REQUIRED_PNG_ASSETS) {
+    const filePath = join(DESKTOP_DIR, "assets", name);
+    if (!existsSync(filePath)) {
+      throw new Error(`桌面图标校验失败：缺少必需资源 ${filePath}`);
+    }
+    const buf = await readFile(filePath);
+    if (buf.length < PNG_MAGIC.length || !buf.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) {
+      const preview = buf.subarray(0, 64).toString("utf8").replaceAll("\n", " ");
+      const lfsHint = preview.startsWith("version https://git-lfs.github.com/spec/")
+        ? "（检测到 Git LFS 指针文件，请执行 git lfs pull 或在 CI checkout 中启用 lfs: true）"
+        : "";
+      throw new Error(
+        `桌面图标校验失败：${filePath} 不是合法 PNG 文件（前 8 字节魔数不匹配，size=${buf.length}）${lfsHint}`,
+      );
+    }
+  }
+}
+
 /** 同步 desktop/package.json 版本号与根 package.json 保持单一事实源。 */
 async function syncDesktopVersion(): Promise<{ version: string; rootDeps: Record<string, string> }> {
   const rootPkg = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as {
@@ -358,6 +384,7 @@ async function main() {
     targets.push(process.platform === "win32" ? TARGETS["win-x64"] : TARGETS["mac-arm64"]);
   }
 
+  await assertValidPngAssets();
   const { version, rootDeps } = await syncDesktopVersion();
   if (!skipWebBuild) {
     await runCmd([process.execPath, "run", "build"], ROOT);

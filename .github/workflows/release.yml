@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -80,6 +82,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -108,6 +112,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: Live2D Agent ${{ steps.meta.outputs.tag }} (Lite App)
+          name: SekiLive ${{ steps.meta.outputs.tag }} (Lite App)
           generate_release_notes: true
+          body: |
+            ### macOS 一键免弹窗安装（Apple Silicon）
+            在终端执行以下一行命令，自动下载最新版并完成本地签名，首次安装与后续更新均免除 Gatekeeper 信任弹窗：
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/rayz2099/sekilive/master/scripts/install-mac.sh | bash
+            ```
+
+            > **已安装桌面端？** 打开「设置 → 关于与更新」点击 **「一键更新并重启」** 即可自动免信任覆盖更新。
+            > 若手动下载 `.zip` 解压到 `/Applications` 后系统提示「SekiLive 已损坏，无法打开」，可在终端执行以下命令后重新打开：
+            > ```bash
+            > xattr -cr /Applications/SekiLive.app && codesign --force --deep --sign - /Applications/SekiLive.app
+            > ```
           files: release-assets/*

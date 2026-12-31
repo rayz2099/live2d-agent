@@ -9,6 +9,7 @@ const {
   clipboard,
   dialog,
   ipcMain,
+  nativeImage,
   nativeTheme,
   Notification,
   session,
@@ -18,7 +19,7 @@ const { APP_ID, applyHighPerfGpuFlags, RUNTIME_ENV_REF } = require("./constants.
 const { detectEnvState, installEnvPack } = require("./env-manager.cjs");
 const { BackendManager } = require("./backend-manager.cjs");
 const { installDesktopTokenInjector: attachDesktopTokenInjector } = require("./token-injector.cjs");
-const { checkUpdate } = require("./updater.cjs");
+const { checkUpdate, downloadAndApplyUpdate, resolveMacAppBundlePath } = require("./updater.cjs");
 const { createAppTray } = require("./tray.cjs");
 const { createAppMenu } = require("./menu.cjs");
 
@@ -47,12 +48,14 @@ let mainWindow = null;
 const projectWindows = new Set();
 let appTray = null;
 let backendManager = null;
+let appInitialized = false;
 let isQuitting = false;
 let allowFinalQuit = false;
 let tokenFilterInstalled = false;
 let devReloadRl = null;
 let devRestartInFlight = false;
 let devRestartPending = false;
+let updateInstallInFlight = false;
 
 /** 解析当前环境状态，封装公共上下文参数。 */
 function getCurrentEnvState() {
@@ -199,7 +202,7 @@ function createMainWindow() {
 
 /** 唤醒或重建主窗口并定位到工作台，确保最小化/隐藏到托盘状态下都能立刻恢复并置顶聚焦。 */
 function showWorkbenchWindow() {
-  if (!app.isReady() || isQuitting) return;
+  if (!app.isReady() || !appInitialized || isQuitting) return;
   if (!mainWindow || mainWindow.isDestroyed()) {
     createMainWindow();
     const base = backendManager ? backendManager.getBaseUrl() : null;
@@ -257,7 +260,7 @@ function dispatchDesktopCommand(cmd) {
 
 /** 复制本地 /mcp 地址并弹出系统通知，便于画师直接粘贴到外部 Agent 客户端。 */
 function copyMcpUrlWithNotice() {
-  const url = backendManager.getMcpUrl() || "http://127.0.0.1:10800/mcp";
+  const url = (backendManager && backendManager.getMcpUrl()) || "http://127.0.0.1:10800/mcp";
   clipboard.writeText(url);
   if (Notification.isSupported()) {
     new Notification({ title: "SekiLive", body: `已复制本地 MCP 地址：${url}` }).show();
@@ -372,8 +375,23 @@ function broadcastInstallProgress(payload) {
   }
 }
 
+/** 广播应用内覆盖更新进度给所有已打开的桌面窗口，确保子窗口打开设置也能同步进度。 */
+function broadcastUpdateProgress(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("desktop:update-progress", payload);
+  }
+  for (const child of projectWindows) {
+    if (!child.isDestroyed()) {
+      child.webContents.send("desktop:update-progress", payload);
+    }
+  }
+}
+
 /** 启动后端并让主窗口无缝切换至工作台。 */
 async function startBackendAndLoadWorkbench() {
+  if (!backendManager) {
+    return { ok: false, error: "后端管理器尚未初始化" };
+  }
   const envState = getCurrentEnvState();
   if (!envState.ready) {
     return { ok: false, error: "缺少必要运行时组件（Bun 或 FFmpeg）" };
@@ -421,7 +439,7 @@ function registerIpcHandlers() {
       onProgress: broadcastInstallProgress,
     });
 
-    if (res.ok && res.envState && res.envState.ready && !backendManager.isRunning()) {
+    if (res.ok && res.envState && res.envState.ready && backendManager && !backendManager.isRunning()) {
       try {
         await startBackendAndLoadWorkbench();
       } catch (err) {
@@ -453,6 +471,9 @@ function registerIpcHandlers() {
 
   ipcMain.handle("desktop:restart-backend", async () => {
     try {
+      if (!backendManager) {
+        return { ok: false, error: "后端管理器尚未初始化" };
+      }
       const envState = getCurrentEnvState();
       if (!envState.ready) {
         return { ok: false, error: "运行时环境尚未就绪" };
@@ -469,6 +490,47 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle("desktop:check-update", () => checkUpdate(app.getVersion()));
+
+  ipcMain.handle("desktop:install-update", async (_event, opts = {}) => {
+    if (!app.isPackaged) {
+      return { ok: false, error: "开发模式不支持原地覆盖，请前往 Release 下载" };
+    }
+    if (updateInstallInFlight) {
+      return { ok: false, error: "已有更新任务正在进行中" };
+    }
+    const downloadUrl = typeof opts.downloadUrl === "string" ? opts.downloadUrl.trim() : "";
+    if (!downloadUrl) {
+      return { ok: false, error: "缺少安装包下载地址" };
+    }
+    const currentAppPath =
+      process.platform === "darwin" ? resolveMacAppBundlePath(process.execPath) : process.execPath;
+    if (process.platform === "darwin" && !currentAppPath) {
+      return { ok: false, error: "无法定位当前 .app 安装路径，请前往 Release 下载" };
+    }
+
+    updateInstallInFlight = true;
+    try {
+      const res = await downloadAndApplyUpdate({
+        downloadUrl,
+        version: typeof opts.version === "string" ? opts.version : undefined,
+        currentAppPath,
+        pid: process.pid,
+        onProgress: broadcastUpdateProgress,
+      });
+      if (res.ok && res.shouldQuit) {
+        // 留出极短窗口让 IPC 响应与最终 restarting 进度刷新到渲染层后再退出
+        setTimeout(() => {
+          void gracefulQuit();
+        }, 250);
+      } else {
+        updateInstallInFlight = false;
+      }
+      return res;
+    } catch (err) {
+      updateInstallInFlight = false;
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
 
   ipcMain.handle("desktop:copy-text", (_event, text) => {
     clipboard.writeText(String(text || ""));
@@ -568,63 +630,101 @@ function migrateLegacyUserData(userDataDir) {
 }
 
 app.whenReady().then(async () => {
-  // macOS 非打包开发态显式设置 Dock 品牌图标，避免显示默认 Electron 占位图标
-  if (process.platform === "darwin" && app.dock) {
-    const dockIconPath = path.join(__dirname, "assets", "icon.png");
-    if (fs.existsSync(dockIconPath)) {
-      app.dock.setIcon(dockIconPath);
+  // 优先完成 IPC 注册与核心运行时对象初始化，避免任何非致命异常或提前触发的 activate 事件导致渲染层 IPC 找不到处理器
+  const userDataDir = app.getPath("userData");
+  registerIpcHandlers();
+
+  try {
+    migrateLegacyUserData(userDataDir);
+  } catch (err) {
+    console.error(
+      "[desktop] 迁移旧版 userData 目录失败（已跳过，不影响启动）:",
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
+  backendManager = new BackendManager({ backendRoot, userDataDir });
+  installDesktopTokenInjector();
+  installDevReloadListener();
+
+  // 仅在 macOS 非打包开发态显式设置 Dock 品牌图标，打包态直接使用 Info.plist 中的 .icns，避免坏图或非致命错误阻塞启动
+  if (process.platform === "darwin" && !app.isPackaged && app.dock) {
+    try {
+      const dockIconPath = path.join(__dirname, "assets", "icon.png");
+      if (fs.existsSync(dockIconPath)) {
+        const dockImg = nativeImage.createFromPath(dockIconPath);
+        if (!dockImg.isEmpty()) {
+          app.dock.setIcon(dockImg);
+        } else {
+          console.warn(`[desktop] Dock 图标无效或无法解码，已忽略: ${dockIconPath}`);
+        }
+      }
+    } catch (err) {
+      console.error(
+        "[desktop] 设置 macOS Dock 图标失败（已忽略）:",
+        err instanceof Error ? err.message : String(err),
+      );
     }
   }
 
-  const userDataDir = app.getPath("userData");
-  migrateLegacyUserData(userDataDir);
-  backendManager = new BackendManager({ backendRoot, userDataDir });
-  installDesktopTokenInjector();
-  registerIpcHandlers();
-  installDevReloadListener();
-
-  appTray = createAppTray({
-    getMcpUrl: () => backendManager.getMcpUrl(),
-    openWorkbench: () => showWorkbenchWindow(),
-    copyMcpUrl: copyMcpUrlWithNotice,
-    openDataDir: () => openDirectoryTarget("data"),
-    openLogDir: () => openDirectoryTarget("logs"),
-    checkUpdate: async () => {
-      const res = await checkUpdate(app.getVersion());
-      if (res.hasUpdate && res.latestVersion) {
-        const picked = await dialog.showMessageBox(mainWindow || undefined, {
-          type: "info",
-          title: "发现新版本",
-          message: `SekiLive v${res.latestVersion} 已发布（当前 v${res.currentVersion}）`,
-          buttons: ["前往下载", "稍后"],
-          defaultId: 0,
-        });
-        if (picked.response === 0) {
-          const targetUrl = res.downloadUrl || res.releaseUrl;
-          if (targetUrl) shell.openExternal(targetUrl).catch(() => {});
+  try {
+    appTray = createAppTray({
+      getMcpUrl: () => (backendManager ? backendManager.getMcpUrl() : null),
+      openWorkbench: () => showWorkbenchWindow(),
+      copyMcpUrl: copyMcpUrlWithNotice,
+      openDataDir: () => openDirectoryTarget("data"),
+      openLogDir: () => openDirectoryTarget("logs"),
+      checkUpdate: async () => {
+        const res = await checkUpdate(app.getVersion());
+        if (res.hasUpdate && res.latestVersion) {
+          const picked = await dialog.showMessageBox(mainWindow || undefined, {
+            type: "info",
+            title: "发现新版本",
+            message: `SekiLive v${res.latestVersion} 已发布（当前 v${res.currentVersion}）`,
+            buttons: ["前往下载", "稍后"],
+            defaultId: 0,
+          });
+          if (picked.response === 0) {
+            const targetUrl = res.downloadUrl || res.releaseUrl;
+            if (targetUrl) shell.openExternal(targetUrl).catch(() => {});
+          }
+        } else {
+          await dialog.showMessageBox(mainWindow || undefined, {
+            type: "info",
+            title: "检查更新",
+            message: res.error ? `检查更新失败：${res.error}` : `当前已是最新版本 (v${res.currentVersion})`,
+          });
         }
-      } else {
-        await dialog.showMessageBox(mainWindow || undefined, {
-          type: "info",
-          title: "检查更新",
-          message: res.error ? `检查更新失败：${res.error}` : `当前已是最新版本 (v${res.currentVersion})`,
-        });
-      }
-    },
-    restartBackend: () => void restartBackendAndReload(),
-    quitApp: () => void gracefulQuit(),
-  });
+      },
+      restartBackend: () => void restartBackendAndReload(),
+      quitApp: () => void gracefulQuit(),
+    });
+  } catch (err) {
+    appTray = null;
+    console.error(
+      "[desktop] 创建系统托盘失败（已忽略，不影响主窗口启动）:",
+      err instanceof Error ? err.message : String(err),
+    );
+  }
 
-  createAppMenu({
-    dispatchCommand: dispatchDesktopCommand,
-    copyMcpUrl: copyMcpUrlWithNotice,
-    openDataDir: () => openDirectoryTarget("data"),
-    openLogDir: () => openDirectoryTarget("logs"),
-    openRuntimeDir: () => openDirectoryTarget("runtime"),
-    restartBackend: () => void restartBackendAndReload(),
-    quitApp: () => void gracefulQuit(),
-  });
+  try {
+    createAppMenu({
+      dispatchCommand: dispatchDesktopCommand,
+      copyMcpUrl: copyMcpUrlWithNotice,
+      openDataDir: () => openDirectoryTarget("data"),
+      openLogDir: () => openDirectoryTarget("logs"),
+      openRuntimeDir: () => openDirectoryTarget("runtime"),
+      restartBackend: () => void restartBackendAndReload(),
+      quitApp: () => void gracefulQuit(),
+    });
+  } catch (err) {
+    console.error(
+      "[desktop] 创建原生应用菜单失败（已忽略，不影响主窗口启动）:",
+      err instanceof Error ? err.message : String(err),
+    );
+  }
 
+  appInitialized = true;
   const win = createMainWindow();
   await win.loadFile(path.join(__dirname, "renderer", "setup.html"));
 

@@ -49,6 +49,19 @@ export interface DesktopUpdateResult {
   error?: string;
 }
 
+export interface DesktopUpdateProgress {
+  stage: "idle" | "downloading" | "extracting" | "installing" | "restarting" | "error";
+  percent?: number;
+  transferredBytes?: number;
+  totalBytes?: number;
+  message?: string;
+}
+
+export interface DesktopUpdateInstallOptions {
+  downloadUrl: string;
+  version?: string;
+}
+
 export interface DesktopActionResult {
   ok?: boolean;
   error?: string;
@@ -79,6 +92,8 @@ export interface Live2dDesktopBridge {
   openExternal(url: string): Promise<DesktopActionResult | void>;
   restartBackend(): Promise<DesktopActionResult | void>;
   checkUpdate(): Promise<DesktopUpdateResult>;
+  installUpdate?: (opts: DesktopUpdateInstallOptions) => Promise<DesktopActionResult>;
+  onUpdateProgress?: (cb: (progress: DesktopUpdateProgress) => void) => () => void;
   copyText(text: string): Promise<boolean | void>;
 }
 

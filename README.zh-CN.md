@@ -40,9 +40,15 @@
 
 前往 [GitHub Releases](https://github.com/rayz2099/sekilive/releases) 直接下载 **macOS（Apple Silicon / arm64）** 与 **Windows（x64）** 轻量化桌面安装包。
 
+**macOS 一行零弹窗首次安装**（自动拉取最新正式版、移除隔离属性并完成本地签名，彻底免除 Gatekeeper 信任弹窗）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rayz2099/sekilive/master/scripts/install-mac.sh | bash
+```
+
 - **App 层与 `env-v1` 独立运行时包分离**：轻量化桌面壳与独立运行时环境包（便携 `bun` + 静态 `ffmpeg` / `ffprobe`）解耦。首次启动一键自动下载并安装运行时；后续升级仅更新 App 层，无需重复下载运行时。
 - **默认免登录与硬件加速**：面向本机单人创作默认免登录启动，内置高性能模式、独显优先与硬件视频编码器自动探测。
-- **6 分区设置面板**：集成快速模型模板、自定义快捷键 **Keymapping** 与**应用内更新检测**。
+- **6 分区设置面板**：集成快速模型模板、自定义快捷键 **Keymapping** 与**应用内免信任一键覆盖更新**。
 - **单实例进程互斥**：防止重复启动导致多窗口冲突与本地端口占用。
 - **常驻本地 `/mcp` 网关**：应用运行期间自动暴露 `http://127.0.0.1:10800/mcp`，可供 **Codex**、**Claude Code** 等外部 MCP 客户端直接调用。
 

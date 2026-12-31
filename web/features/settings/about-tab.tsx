@@ -7,7 +7,20 @@ import {
   type HealthInfo,
   type UpdateCheckResponse,
 } from "./api";
-import { getDesktopBridge, openExternalSafe } from "./desktop-bridge";
+import {
+  getDesktopBridge,
+  openExternalSafe,
+  type DesktopUpdateProgress,
+} from "./desktop-bridge";
+
+const UPDATE_STAGE_LABELS: Record<DesktopUpdateProgress["stage"], string> = {
+  idle: "准备更新",
+  downloading: "下载安装包",
+  extracting: "解压新版本",
+  installing: "签名与安装",
+  restarting: "即将重启",
+  error: "更新失败",
+};
 
 /** 关于与更新分区：展示应用版本、环境包标识、GitHub Release 更新检查与日志目录快捷入口。 */
 export function AboutTab({
@@ -28,8 +41,16 @@ export function AboutTab({
   const bridge = getDesktopBridge();
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState("");
+  const [installing, setInstalling] = useState(false);
+  const [installError, setInstallError] = useState("");
+  const [updateProgress, setUpdateProgress] = useState<DesktopUpdateProgress | null>(null);
   const checkingRef = useRef(false);
+  const installingRef = useRef(false);
   const lastAutoSeqRef = useRef(-1);
+
+  const canInPlaceUpdate = Boolean(
+    bridge && typeof bridge.installUpdate === "function" && updateInfo?.hasUpdate && updateInfo.downloadUrl,
+  );
 
   const rawVersion = bridge?.appVersion || status?.version || health?.version || "0.0.0";
   const displayVersion = rawVersion.startsWith("v") ? rawVersion : `v${rawVersion}`;
@@ -55,6 +76,49 @@ export function AboutTab({
       setChecking(false);
     }
   }, [bridge, onUpdateChecked]);
+
+  // 订阅桌面端应用内更新实时进度，组件卸载时自动释放监听。
+  useEffect(() => {
+    if (!bridge || typeof bridge.onUpdateProgress !== "function") return;
+    return bridge.onUpdateProgress((progress) => {
+      setUpdateProgress(progress);
+      if (progress.stage === "error") {
+        setInstallError(progress.message || "更新失败");
+        installingRef.current = false;
+        setInstalling(false);
+      }
+    });
+  }, [bridge]);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!bridge || typeof bridge.installUpdate !== "function" || !updateInfo?.downloadUrl) return;
+    if (installingRef.current) return;
+    installingRef.current = true;
+    setInstalling(true);
+    setInstallError("");
+    setUpdateProgress({
+      stage: "downloading",
+      percent: 0,
+      message: updateInfo.latestVersion ? `正在准备下载 v${updateInfo.latestVersion}…` : "正在准备下载新版本…",
+    });
+    try {
+      const res = await bridge.installUpdate({
+        downloadUrl: updateInfo.downloadUrl,
+        version: updateInfo.latestVersion ?? undefined,
+      });
+      if (!res?.ok) {
+        setInstallError(res?.error || "应用内更新失败，请尝试手动下载");
+        setUpdateProgress(null);
+        installingRef.current = false;
+        setInstalling(false);
+      }
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : String(err));
+      setUpdateProgress(null);
+      installingRef.current = false;
+      setInstalling(false);
+    }
+  }, [bridge, updateInfo]);
 
   // 响应原生菜单「检查更新…」命令，避免 StrictMode 重复触发并在后续菜单点击时可再次检查。
   useEffect(() => {
@@ -114,29 +178,105 @@ export function AboutTab({
           <h4 className="m-0 text-[13px] font-semibold text-foreground">版本更新</h4>
           {updateInfo?.hasUpdate && (updateInfo.downloadUrl || updateInfo.releaseUrl) && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                className="h-8 gap-1.5 px-3 text-xs"
-                title={updateInfo.assetName || undefined}
-                onClick={() => void openExternalSafe((updateInfo.downloadUrl || updateInfo.releaseUrl)!)}
-              >
-                <Download className="h-3.5 w-3.5" />
-                {updateInfo.downloadUrl ? "下载当前平台安装包" : "下载最新 GitHub Release"}
-                <ExternalLink className="h-3 w-3 opacity-75" />
-              </Button>
-              {updateInfo.downloadUrl && updateInfo.releaseUrl && (
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] text-primary hover:underline"
-                  onClick={() => void openExternalSafe(updateInfo.releaseUrl!)}
-                >
-                  Release 说明
-                  <ExternalLink className="h-3 w-3" />
-                </button>
+              {canInPlaceUpdate ? (
+                <>
+                  <Button
+                    type="button"
+                    className="h-8 gap-1.5 px-3 text-xs"
+                    title={updateInfo.assetName || undefined}
+                    disabled={installing}
+                    onClick={() => void handleInstallUpdate()}
+                  >
+                    {installing ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    {installing
+                      ? updateProgress?.stage === "restarting"
+                        ? "即将重启…"
+                        : "正在更新…"
+                      : "一键更新并重启"}
+                  </Button>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] text-muted hover:text-foreground hover:underline"
+                    onClick={() => void openExternalSafe(updateInfo.downloadUrl!)}
+                  >
+                    手动下载
+                    <ExternalLink className="h-3 w-3" />
+                  </button>
+                  {updateInfo.releaseUrl && (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] text-primary hover:underline"
+                      onClick={() => void openExternalSafe(updateInfo.releaseUrl!)}
+                    >
+                      Release 说明
+                      <ExternalLink className="h-3 w-3" />
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    className="h-8 gap-1.5 px-3 text-xs"
+                    title={updateInfo.assetName || undefined}
+                    onClick={() => void openExternalSafe((updateInfo.downloadUrl || updateInfo.releaseUrl)!)}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {updateInfo.downloadUrl ? "下载当前平台安装包" : "下载最新 GitHub Release"}
+                    <ExternalLink className="h-3 w-3 opacity-75" />
+                  </Button>
+                  {updateInfo.downloadUrl && updateInfo.releaseUrl && (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] text-primary hover:underline"
+                      onClick={() => void openExternalSafe(updateInfo.releaseUrl!)}
+                    >
+                      Release 说明
+                      <ExternalLink className="h-3 w-3" />
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
         </div>
+
+        {updateProgress && updateProgress.stage !== "idle" && updateProgress.stage !== "error" && (
+          <div className="mt-3 grid gap-1.5 rounded-lg border border-primary/30 bg-primary-soft/30 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-medium text-foreground">
+                {UPDATE_STAGE_LABELS[updateProgress.stage]}
+                {updateProgress.message ? ` · ${updateProgress.message}` : ""}
+              </span>
+              <span className="font-mono text-muted">
+                {typeof updateProgress.percent === "number" ? `${Math.round(updateProgress.percent)}%` : ""}
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="应用更新进度"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.max(0, Math.min(100, Math.round(updateProgress.percent ?? 0)))}
+              className="h-1.5 w-full overflow-hidden rounded-full bg-secondary"
+            >
+              <div
+                className="h-full rounded-full bg-primary transition-[width] duration-150"
+                style={{ width: `${Math.max(4, Math.min(100, Math.round(updateProgress.percent ?? 0)))}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {installError && (
+          <div role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[11px] text-danger">
+            更新失败：{installError}
+          </div>
+        )}
 
         {checkError && (
           <div role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[11px] text-danger">
